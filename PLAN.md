@@ -45,3 +45,7 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 - Add keyboard shortcuts (`Space`: Play/Pause, `ArrowRight`: Step, `R`: Reset, `Escape`: Close modals).
 - Add SEO meta tags, OpenGraph tags, and custom SVG favicon.
 - Configure zero-cost deployment (GitHub Pages workflow / `vite.config.ts` base handling) and write a portfolio-ready `README.md`.
+
+### Milestone 4: Split-Screen Race Mode & +2 Advanced Protocols
+- Add **WebRTC** (`APPLICATION`, L7: SDP Signaling → STUN Binding → ICE Check → DTLS-SRTP → Direct P2P RTP/UDP) and **SSH** (`SECURITY`, L7: TCP → SSH-2.0 → Curve25519 KEX → Ed25519 USERAUTH → Encrypted Shell) with full L2/L3/L4/L7 X-Ray headers.
+- Add a `RACE` third mode to the Center Stage (`NETWORK` | `SEQUENCE` | `RACE`) rendering a split-screen side-by-side comparison arena (`Lane A` vs `Lane B`) with preset matchups (`HTTPS vs QUIC`, `HTTP vs HTTPS`, `WebSocket vs HTTP`), custom protocol selectors, shared simulated clock, Fault Mode support, winner chime, and Finish-Line Delta telemetry.

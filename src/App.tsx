@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { GitCommitHorizontal, Keyboard, Network, X } from 'lucide-react';
+import { GitCommitHorizontal, Keyboard, Network, Trophy, X } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { ProtocolSidebar } from './components/ProtocolSidebar';
 import { NetworkTopology } from './components/NetworkTopology';
 import { SequenceDiagram } from './components/SequenceDiagram';
+import { RaceView } from './components/RaceView';
 import { PacketFlowPanel } from './components/PacketFlowPanel';
 import { StepInspector } from './components/StepInspector';
 import { PacketXRayModal } from './components/PacketXRayModal';
@@ -18,7 +19,7 @@ import {
   type FlatPacketEntry,
 } from './hooks/useSimulation';
 
-type StageViewMode = 'network' | 'sequence';
+type StageViewMode = 'network' | 'sequence' | 'race';
 
 const SHORTCUTS = [
   { keys: 'Space', desc: 'Play / Pause simulation' },
@@ -194,6 +195,18 @@ export default function App() {
                     <GitCommitHorizontal className="w-3.5 h-3.5" />
                     <span>SEQUENCE</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('race')}
+                    className={`px-2 sm:px-2.5 py-1 rounded-md text-[10.5px] font-mono font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      viewMode === 'race'
+                        ? 'bg-[var(--bg-elevated)] text-emerald-400 border border-emerald-400/40'
+                        : 'text-slate-500 hover:text-slate-300 border border-transparent'
+                    }`}
+                  >
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span>RACE</span>
+                  </button>
                 </div>
 
                 {/* Live / Fault Status Pill */}
@@ -250,12 +263,21 @@ export default function App() {
                 dropPhase={sim.dropPhase}
                 onInspectActivePacket={handleInspectActivePacket}
               />
-            ) : (
+            ) : viewMode === 'sequence' ? (
               <SequenceDiagram
                 protocol={sim.protocol}
                 packetLog={sim.packetLog}
                 currentGlobalPacketIndex={sim.currentGlobalPacketIndex}
                 onInspectPacket={handleInspectEntry}
+              />
+            ) : (
+              <RaceView
+                speed={sim.speed}
+                faultMode={sim.faultMode}
+                onInspectPacket={(pkt) => {
+                  sim.pause();
+                  setInspectedPacket(pkt);
+                }}
               />
             )}
           </section>

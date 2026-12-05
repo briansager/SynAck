@@ -67,6 +67,8 @@ class TelemetrySynth {
       RESPONSE: 880,
       WS: 739.99,
       QUIC: 622.25,
+      WEBRTC: 698.46,
+      SSH: 493.88,
     };
 
     const freq = freqMap[protocol] ?? 587.33;
@@ -85,6 +87,32 @@ class TelemetrySynth {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
+  }
+
+  public playWinnerChime(volume = 0.065): void {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const notes = [1046.5, 1318.51]; // C6 -> E6 clean victory chime
+
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.08;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(volume, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
   }
 }
 
