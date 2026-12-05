@@ -36,13 +36,10 @@ type CameraMode = 'cinematic' | 'full';
 const VIEW_WIDTH = 1220;
 const VIEW_HEIGHT = 480;
 const ICON_SCALE = 2.02;
-
-type CableStyle = 'lan' | 'fiber' | 'backbone' | 'udp' | 'p2p';
+const LANE_OFFSET = 8; // ±8px perpendicular separation between Outgoing & Incoming lanes
 
 interface CableMeta {
-  style: CableStyle;
   label: string;
-  /** Perpendicular curve bend in px (positive = downward arch, negative = upward arch, 0 = straight diagonal) */
   bend: number;
 }
 
@@ -75,42 +72,42 @@ function classifyCable(
   const icons = [fromNode.icon, toNode.icon];
 
   if (protocolId === 'webrtc' && pair.includes('peerA') && pair.includes('peerB')) {
-    return { style: 'p2p', label: 'P2P • ICE / SRTP', bend: 64 };
+    return { label: 'P2P • ICE / SRTP', bend: 64 };
   }
   if (pair.includes('stun')) {
-    return { style: 'udp', label: 'STUN • UDP/19302', bend: 0 };
+    return { label: 'STUN • UDP/19302', bend: 0 };
   }
   if (pair.includes('signal')) {
-    return { style: 'fiber', label: 'WSS • Signaling', bend: -14 };
+    return { label: 'WSS • Signaling', bend: -14 };
   }
   if (icons.includes('dns') || pair.includes('resolver')) {
     if (pair.includes('client')) {
-      return { style: 'udp', label: 'UDP/53 • Stub', bend: 0 };
+      return { label: 'UDP/53 • Stub', bend: 0 };
     }
-    return { style: 'udp', label: 'UDP/53 • Anycast', bend: 0 };
+    return { label: 'UDP/53 • Anycast', bend: 0 };
   }
   if (icons.includes('client') && icons.includes('router')) {
     if (protocolId === 'quic') {
-      return { style: 'lan', label: 'Wi-Fi / 5G • UDP', bend: -12 };
+      return { label: 'Wi-Fi / 5G • UDP', bend: -12 };
     }
-    return { style: 'lan', label: 'LAN • 1Gbps Cat6', bend: 0 };
+    return { label: 'LAN • 1Gbps Cat6', bend: 0 };
   }
   if (icons.includes('router') && icons.includes('internet')) {
-    return { style: 'fiber', label: 'WAN • Fiber', bend: -14 };
+    return { label: 'WAN • Fiber', bend: -14 };
   }
   if (icons.includes('internet') && icons.includes('server')) {
-    return { style: 'backbone', label: '10GbE • Fiber', bend: -16 };
+    return { label: '10GbE • Fiber', bend: -16 };
   }
   if (icons.includes('router') && icons.includes('server')) {
-    return { style: 'fiber', label: 'WAN • 10GbE Fiber', bend: -14 };
+    return { label: 'WAN • 10GbE Fiber', bend: -14 };
   }
-  return { style: 'fiber', label: 'WAN • Routed', bend: 0 };
+  return { label: 'WAN • Routed', bend: 0 };
 }
 
-/**
- * Compute consistent quadratic Bezier control point & "upward" unit normal
- * for a cable between p1 and p2 (ordered left-to-right for deterministic curve direction).
- */
+function lerpPt(a: Pt, b: Pt, t: number): Pt {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
 function getCableCurve(p1: Pt, p2: Pt, bend: number) {
   const a = p1.x <= p2.x ? p1 : p2;
   const b = p1.x <= p2.x ? p2 : p1;
@@ -118,20 +115,38 @@ function getCableCurve(p1: Pt, p2: Pt, bend: number) {
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
 
-  // Unit vector pointing "upward" (negative y) perpendicular to left-to-right chord
   const upNx = dy / len;
   const upNy = -dx / len;
 
   const midX = (a.x + b.x) / 2;
   const midY = (a.y + b.y) / 2;
 
-  // Positive bend arches downward (-upN), negative bend arches upward (+upN)
   const ctrl: Pt = {
     x: midX - upNx * bend,
     y: midY - upNy * bend,
   };
 
   return { a, b, ctrl, upNx, upNy, len };
+}
+
+/**
+ * Exact De Casteljau subdivision of quadratic Bezier (p0, ctrl, p1) onto [t0, t1]
+ * so both parallel lanes clip cleanly outside each hardware icon's perimeter.
+ */
+function trimQuadBezier(p0: Pt, ctrl: Pt, p1: Pt, t0: number, t1: number) {
+  // First split at t0 to get [t0, 1]
+  const q0 = lerpPt(p0, ctrl, t0);
+  const q1 = lerpPt(ctrl, p1, t0);
+  const start = lerpPt(q0, q1, t0);
+  const rightCtrl = q1;
+
+  // Then split [t0, 1] at u = (t1 - t0) / (1 - t0)
+  const u = (t1 - t0) / Math.max(0.001, 1 - t0);
+  const r0 = lerpPt(start, rightCtrl, u);
+  const r1 = lerpPt(rightCtrl, p1, u);
+  const end = lerpPt(r0, r1, u);
+
+  return { start, ctrl: r0, end };
 }
 
 function evalQuad(p0: Pt, ctrl: Pt, p1: Pt, t: number): Pt {
@@ -146,7 +161,6 @@ function evalQuadUpNormal(p0: Pt, ctrl: Pt, p1: Pt, t: number): Pt {
   const mt = 1 - t;
   let tx = 2 * mt * (ctrl.x - p0.x) + 2 * t * (p1.x - ctrl.x);
   let ty = 2 * mt * (ctrl.y - p0.y) + 2 * t * (p1.y - ctrl.y);
-  // Orient tangent left-to-right so normal always points consistently "above" the cable
   if (tx < 0) {
     tx = -tx;
     ty = -ty;
@@ -168,7 +182,6 @@ export function NetworkTopology({
 }: NetworkTopologyProps) {
   const [cameraMode, setCameraMode] = useState<CameraMode>('cinematic');
 
-  // Spread nodes organically across 2D canvas with generous top/bottom/side safe zones
   const nodePositions = useMemo(() => {
     const xs = protocol.nodes.map((n) => n.x);
     const minX = Math.min(...xs);
@@ -189,7 +202,6 @@ export function NetworkTopology({
     return map;
   }, [protocol.nodes, protocol.id]);
 
-  // Lookup cable metadata for any undirected pair
   const cableLookup = useMemo(() => {
     const map = new Map<string, CableMeta>();
     protocol.links.forEach((link) => {
@@ -203,7 +215,7 @@ export function NetworkTopology({
     return map;
   }, [protocol.links, protocol.id, nodePositions]);
 
-  // Progressive Discovery: compute currently discovered nodes & links
+  // Progressive Discovery: discovered nodes & links
   const { discoveredNodeIds, discoveredEdgeSet } = useMemo(() => {
     if (cameraMode === 'full') {
       const allNodes = new Set(protocol.nodes.map((n) => n.id));
@@ -244,11 +256,10 @@ export function NetworkTopology({
     return { discoveredNodeIds: nodes, discoveredEdgeSet: edges };
   }, [cameraMode, protocol.nodes, protocol.links, protocol.steps, hasStarted, packetLog]);
 
-  // Helper: DNS right-column stacked servers use right-side labels; all other nodes center underneath
   const useRightLabel = (node: TopologyNode) =>
     protocol.id === 'dns' && (node.id === 'root' || node.id === 'tld' || node.id === 'auth');
 
-  // Cinematic Dynamic Camera with generous safe-zone padding & true vertical/horizontal centering
+  // Cinematic Dynamic Camera with generous safe-zone padding & true centering
   const cameraTransform = useMemo(() => {
     if (
       cameraMode === 'full' ||
@@ -266,7 +277,6 @@ export function NetworkTopology({
       const pos = nodePositions.get(id);
       if (!pos) return;
       const rightSide = useRightLabel(pos.node);
-      // Generous safe-zone padding: Top 110px, Bottom 115px, Left/Right 140px
       minX = Math.min(minX, pos.cx - 140);
       maxX = Math.max(maxX, pos.cx + (rightSide ? 210 : 140));
       minY = Math.min(minY, pos.cy - 110);
@@ -287,7 +297,6 @@ export function NetworkTopology({
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 
-    // True vertical & horizontal centering inside the SVG viewport
     const x = Math.round(VIEW_WIDTH / 2 - centerX * scale);
     const y = Math.round(VIEW_HEIGHT / 2 - centerY * scale);
 
@@ -299,7 +308,7 @@ export function NetworkTopology({
     return [activePacket.from, ...(activePacket.via ?? []), activePacket.to];
   }, [activePacket]);
 
-  // Directed active edges so we know exact TX -> RX travel direction on every hop
+  // Directed active edges so only the active lane (Outgoing OR Incoming) lights up
   const activeDirectedEdges = useMemo(() => {
     const map = new Map<string, { from: string; to: string }>();
     if (!hasStarted && cameraMode === 'cinematic') return map;
@@ -312,7 +321,6 @@ export function NetworkTopology({
     return map;
   }, [activeRoute, hasStarted, cameraMode]);
 
-  // Established / ongoing links that have carried traffic during the current run
   const establishedEdgeSet = useMemo(() => {
     const set = new Set<string>();
     if (!hasStarted) return set;
@@ -340,8 +348,10 @@ export function NetworkTopology({
     ? PROTOCOL_ACCENTS[activePacket.protocol]
     : PROTOCOL_ACCENTS[protocol.accent];
 
-  // Sample traveling packet positions cleanly along angled & curved Bezier cables
-  // with perpendicular upward offset (+26px) so packets never overlap cables or cable labels
+  const activeStrokeColor =
+    faultMode === 'latency' ? 'var(--accent-http)' : activeAccent.cssVar;
+
+  // Ride the traveling packet pill cleanly along the active lane's offset curve
   const travelData = useMemo(() => {
     if (activeRoute.length < 2) return null;
 
@@ -356,25 +366,28 @@ export function NetworkTopology({
       const pStart: Pt = { x: fromPos.cx, y: fromPos.cy };
       const pEnd: Pt = { x: toPos.cx, y: toPos.cy };
       const meta = cableLookup.get(`${activeRoute[s]}->${activeRoute[s + 1]}`) ?? {
-        style: 'fiber',
         label: '',
         bend: 0,
       };
       const { ctrl } = getCableCurve(pStart, pEnd, meta.bend);
 
-      const tStart = s === 0 ? 0.16 : 0.0;
-      const tEnd = s === segCount - 1 ? 0.84 : 1.0;
+      // Outgoing (left->right) rides above the upper lane (+28px);
+      // Incoming (right->left) rides cleanly below the lower lane (-26px)
+      const isLeftToRight = pStart.x <= pEnd.x;
+      const pillPerpOffset = isLeftToRight ? LANE_OFFSET + 20 : -(LANE_OFFSET + 20);
+
+      const tStart = s === 0 ? 0.17 : 0.0;
+      const tEnd = s === segCount - 1 ? 0.83 : 1.0;
       const steps = meta.bend !== 0 ? 5 : 2;
 
       for (let i = 0; i <= steps; i++) {
-        // Avoid duplicating junction vertex between segments
         if (s > 0 && i === 0) continue;
         const t = tStart + ((tEnd - tStart) * i) / steps;
         const pt = evalQuad(pStart, ctrl, pEnd, t);
         const upN = evalQuadUpNormal(pStart, ctrl, pEnd, t);
         sampledPts.push({
-          x: Math.round(pt.x + upN.x * 26),
-          y: Math.round(pt.y + upN.y * 26),
+          x: Math.round(pt.x + upN.x * pillPerpOffset),
+          y: Math.round(pt.y + upN.y * pillPerpOffset),
         });
       }
     }
@@ -526,6 +539,41 @@ export function NetworkTopology({
           <filter id="device-shadow" x="-30%" y="-30%" width="160%" height="160%">
             <feDropShadow dx="0" dy="6" stdDeviation="4" floodColor="#000000" floodOpacity="0.28" />
           </filter>
+
+          {/* Crisp Architectural Arrowhead Markers */}
+          <marker
+            id="lane-arrow-idle"
+            viewBox="0 0 10 10"
+            refX="8.5"
+            refY="5"
+            markerWidth="6.5"
+            markerHeight="6.5"
+            orient="auto"
+          >
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--svg-dash-idle)" fillOpacity="0.6" />
+          </marker>
+          <marker
+            id="lane-arrow-established"
+            viewBox="0 0 10 10"
+            refX="8.5"
+            refY="5"
+            markerWidth="6.5"
+            markerHeight="6.5"
+            orient="auto"
+          >
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#34D399" fillOpacity="0.65" />
+          </marker>
+          <marker
+            id="lane-arrow-active"
+            viewBox="0 0 10 10"
+            refX="8.5"
+            refY="5"
+            markerWidth="7.5"
+            markerHeight="7.5"
+            orient="auto"
+          >
+            <path d="M 0.8 1.2 L 9.2 5 L 0.8 8.8 z" fill={activeStrokeColor} />
+          </marker>
         </defs>
 
         {/* Cinematic Auto-Camera World Group */}
@@ -542,7 +590,7 @@ export function NetworkTopology({
             ease: [0.22, 1, 0.36, 1],
           }}
         >
-          {/* 1. Directional TX/RX Packet Tracer Cables + Gliding Flow Chevrons + Port Badges */}
+          {/* 1. Dual Parallel Directional Dashed Lanes (Outgoing A->B + Incoming B->A) */}
           <g>
             {protocol.links.map((link) => {
               const p1Node = nodePositions.get(link.from);
@@ -561,288 +609,124 @@ export function NetworkTopology({
               const isEstablished = !isLinkActive && establishedEdgeSet.has(edgeKey);
 
               const cable = classifyCable(p1Node.node, p2Node.node, protocol.id);
-
               const p1: Pt = { x: p1Node.cx, y: p1Node.cy };
               const p2: Pt = { x: p2Node.cx, y: p2Node.cy };
               const aNodeId = p1.x <= p2.x ? link.from : link.to;
               const { a, b, ctrl, len } = getCableCurve(p1, p2, cable.bend);
 
-              // Curve always drawn a -> b (left-to-right); detect if active flow is forward (a->b) or reverse (b->a)
-              const isForward = activeDir ? activeDir.from === aNodeId : true;
-              const pathD = `M ${a.x} ${a.y} Q ${ctrl.x} ${ctrl.y} ${b.x} ${b.y}`;
-              const directedPathD = isForward
-                ? pathD
-                : `M ${b.x} ${b.y} Q ${ctrl.x} ${ctrl.y} ${a.x} ${a.y}`;
+              // Trim cleanly outside both device icons (~52px radius) so arrows never poke into hardware
+              const trimT = Math.min(0.24, 52 / len);
+              const trimmed = trimQuadBezier(a, ctrl, b, trimT, 1 - trimT);
 
-              // Endpoint port LEDs along the exact curve outside each device icon
-              const portT = Math.min(0.2, 44 / len);
-              const portA = evalQuad(a, ctrl, b, portT);
-              const portB = evalQuad(a, ctrl, b, 1 - portT);
-              const upNA = evalQuadUpNormal(a, ctrl, b, portT);
-              const upNB = evalQuadUpNormal(a, ctrl, b, 1 - portT);
+              // Compute perpendicular normals for smooth parallel offset lanes (+8px / -8px)
+              const nStart = evalQuadUpNormal(trimmed.start, trimmed.ctrl, trimmed.end, 0);
+              const nMid = evalQuadUpNormal(trimmed.start, trimmed.ctrl, trimmed.end, 0.5);
+              const nEnd = evalQuadUpNormal(trimmed.start, trimmed.ctrl, trimmed.end, 1);
 
-              // Cable label on the opposite (downward) perpendicular side of the curve midpoint
-              const midPt = evalQuad(a, ctrl, b, 0.5);
-              const upN = evalQuadUpNormal(a, ctrl, b, 0.5);
-              const labelX = midPt.x - upN.x * 19;
-              const labelY = midPt.y - upN.y * 19;
+              // Lane 1 (Outgoing: a -> b, offset +LANE_OFFSET)
+              const outS: Pt = {
+                x: trimmed.start.x + nStart.x * LANE_OFFSET,
+                y: trimmed.start.y + nStart.y * LANE_OFFSET,
+              };
+              const outC: Pt = {
+                x: trimmed.ctrl.x + nMid.x * LANE_OFFSET,
+                y: trimmed.ctrl.y + nMid.y * LANE_OFFSET,
+              };
+              const outE: Pt = {
+                x: trimmed.end.x + nEnd.x * LANE_OFFSET,
+                y: trimmed.end.y + nEnd.y * LANE_OFFSET,
+              };
+              const outPathD = `M ${outS.x} ${outS.y} Q ${outC.x} ${outC.y} ${outE.x} ${outE.y}`;
 
-              const statusSuffix = isLinkActive
-                ? isForward
-                  ? ' • OUT →'
-                  : ' • ← IN'
-                : isEstablished
-                ? ' • LIVE'
-                : '';
-              const fullLabel = `${cable.label}${statusSuffix}`;
-              const labelW = Math.max(82, fullLabel.length * 6.0 + (isEstablished ? 22 : 16));
+              // Lane 2 (Incoming: b -> a, offset -LANE_OFFSET, drawn in reverse so markerEnd & dash-flow point b -> a)
+              const inS: Pt = {
+                x: trimmed.end.x - nEnd.x * LANE_OFFSET,
+                y: trimmed.end.y - nEnd.y * LANE_OFFSET,
+              };
+              const inC: Pt = {
+                x: trimmed.ctrl.x - nMid.x * LANE_OFFSET,
+                y: trimmed.ctrl.y - nMid.y * LANE_OFFSET,
+              };
+              const inE: Pt = {
+                x: trimmed.start.x - nStart.x * LANE_OFFSET,
+                y: trimmed.start.y - nStart.y * LANE_OFFSET,
+              };
+              const inPathD = `M ${inS.x} ${inS.y} Q ${inC.x} ${inC.y} ${inE.x} ${inE.y}`;
 
-              const coreColor =
-                isLinkActive && faultMode === 'latency'
-                  ? 'var(--accent-http)'
-                  : isLinkActive
-                  ? activeAccent.cssVar
-                  : isEstablished
-                  ? '#34D399'
-                  : 'var(--svg-dash-idle)';
+              const isOutActive = Boolean(activeDir && activeDir.from === aNodeId);
+              const isInActive = Boolean(activeDir && activeDir.from !== aNodeId);
 
-              const dashClass = isLinkActive
-                ? isForward
-                  ? 'animate-dash-flow'
-                  : 'animate-dash-flow-reverse'
-                : isEstablished
-                ? 'animate-dash-ambient'
-                : undefined;
-
-              const portARole = isLinkActive ? (isForward ? 'TX' : 'RX') : null;
-              const portBRole = isLinkActive ? (isForward ? 'RX' : 'TX') : null;
-
-              const chevronDur = `${Math.max(0.55, 1.15 / speed).toFixed(2)}s`;
+              const idleColor = isEstablished ? '#34D399' : 'var(--svg-dash-idle)';
+              const idleMarker = isEstablished
+                ? 'url(#lane-arrow-established)'
+                : 'url(#lane-arrow-idle)';
 
               return (
                 <motion.g
                   key={`${protocol.id}-${link.from}-${link.to}`}
                   initial={cameraMode === 'cinematic' ? { opacity: 0 } : false}
                   animate={{ opacity: 1 }}
-                  transition={{ duration: 0.38, ease: 'easeOut' }}
+                  transition={{ duration: 0.36, ease: 'easeOut' }}
                 >
-                  {/* Outer Cable Sheath */}
-                  {(cable.style === 'fiber' ||
-                    cable.style === 'backbone' ||
-                    cable.style === 'lan') && (
-                    <motion.path
-                      d={pathD}
+                  <title>{cable.label}</title>
+
+                  {/* Outgoing Lane (a -> b) */}
+                  {isOutActive && (
+                    <path
+                      d={outPathD}
                       fill="none"
-                      initial={cameraMode === 'cinematic' ? { pathLength: 0 } : false}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.48, ease: 'easeOut' }}
-                      stroke={
-                        isLinkActive
-                          ? activeAccent.color
-                          : isEstablished
-                          ? '#34D399'
-                          : 'var(--svg-track-idle)'
-                      }
-                      strokeOpacity={isLinkActive ? 0.28 : isEstablished ? 0.14 : 0.95}
-                      strokeWidth={cable.style === 'backbone' ? 7 : 5.5}
+                      stroke={activeStrokeColor}
+                      strokeOpacity="0.24"
+                      strokeWidth="5.5"
                       strokeLinecap="round"
+                      filter="url(#packet-glow)"
                     />
                   )}
-
-                  {/* Secondary Inner Fiber Rail */}
-                  {(cable.style === 'fiber' || cable.style === 'backbone') && (
-                    <motion.path
-                      d={pathD}
-                      fill="none"
-                      initial={cameraMode === 'cinematic' ? { pathLength: 0 } : false}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.48, ease: 'easeOut' }}
-                      stroke="var(--bg-canvas)"
-                      strokeOpacity="0.65"
-                      strokeWidth="2.4"
-                    />
-                  )}
-
-                  {/* Primary Signal Core (Direction-Aware Animated Flow or Ongoing Ambient Pulse) */}
                   <path
-                    d={pathD}
+                    d={outPathD}
                     fill="none"
-                    stroke={coreColor}
-                    strokeOpacity={isLinkActive ? 1 : isEstablished ? 0.52 : 0.85}
-                    strokeWidth={isLinkActive ? 2.3 : isEstablished ? 1.7 : 1.5}
-                    strokeDasharray={
-                      cable.style === 'p2p'
-                        ? '10 5 3 5'
-                        : cable.style === 'udp'
-                        ? '5 5'
-                        : cable.style === 'lan'
-                        ? isLinkActive || isEstablished
-                          ? '8 5'
-                          : 'none'
-                        : '7 6'
+                    stroke={isOutActive ? activeStrokeColor : idleColor}
+                    strokeOpacity={isOutActive ? 1 : isEstablished ? 0.42 : 0.38}
+                    strokeWidth={isOutActive ? 2.2 : 1.4}
+                    strokeDasharray="6 5"
+                    markerEnd={isOutActive ? 'url(#lane-arrow-active)' : idleMarker}
+                    className={
+                      isOutActive
+                        ? 'animate-dash-flow'
+                        : isEstablished
+                        ? 'animate-dash-ambient'
+                        : undefined
                     }
-                    className={dashClass}
                   />
 
-                  {/* Gliding Directional Chevrons along Active Cable (TX -> RX) */}
-                  {isLinkActive && !isDropped && (
-                    <g>
-                      {[0, 0.33, 0.66].map((phase, idx) => (
-                        <path
-                          key={idx}
-                          d="M -4.5 -3.4 L 3 0 L -4.5 3.4"
-                          fill="none"
-                          stroke={coreColor}
-                          strokeWidth="1.9"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          filter="url(#packet-glow)"
-                          opacity="0.95"
-                        >
-                          <animateMotion
-                            dur={chevronDur}
-                            begin={`${(phase * Math.max(0.55, 1.15 / speed)).toFixed(2)}s`}
-                            repeatCount="indefinite"
-                            rotate="auto"
-                            path={directedPathD}
-                          />
-                        </path>
-                      ))}
-                    </g>
-                  )}
-
-                  {/* Port A & Port B Status LEDs + TX / RX Micro-Badges */}
-                  {[
-                    { pt: portA, up: upNA, role: portARole, key: 'A' },
-                    { pt: portB, up: upNB, role: portBRole, key: 'B' },
-                  ].map(({ pt, up, role, key }) => {
-                    const isTx = role === 'TX';
-                    const isRx = role === 'RX';
-                    const portColor = isTx
-                      ? activeAccent.cssVar
-                      : isRx
-                      ? '#34D399'
-                      : isEstablished
-                      ? '#34D399'
-                      : 'var(--svg-dash-idle)';
-
-                    return (
-                      <g key={key}>
-                        {/* Pulsing RX/TX outer ring */}
-                        {(isTx || isRx) && (
-                          <circle
-                            cx={pt.x}
-                            cy={pt.y}
-                            r="7.5"
-                            fill={portColor}
-                            fillOpacity="0.2"
-                            stroke={portColor}
-                            strokeWidth="1"
-                            className="animate-led-pulse"
-                          />
-                        )}
-                        <circle
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={isTx || isRx ? 4.2 : isEstablished ? 3.4 : 3}
-                          fill="var(--bg-canvas)"
-                          stroke={portColor}
-                          strokeWidth="1.3"
-                        />
-                        <circle
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={isTx || isRx ? 2.2 : isEstablished ? 1.8 : 1.2}
-                          fill={portColor}
-                          className={isTx || isRx ? 'animate-led-pulse' : undefined}
-                        />
-
-                        {/* Crisp TX / RX Micro-Badge */}
-                        {role && (
-                          <g
-                            transform={`translate(${pt.x + up.x * 13}, ${pt.y + up.y * 13})`}
-                          >
-                            <rect
-                              x="-10"
-                              y="-5.5"
-                              width="20"
-                              height="11"
-                              rx="3"
-                              fill="var(--svg-pill-bg)"
-                              stroke={portColor}
-                              strokeWidth="0.9"
-                            />
-                            <text
-                              x="0"
-                              y="2.7"
-                              textAnchor="middle"
-                              fill={portColor}
-                              fontSize="7"
-                              fontFamily="var(--font-mono)"
-                              fontWeight="700"
-                            >
-                              {role}
-                            </text>
-                          </g>
-                        )}
-                      </g>
-                    );
-                  })}
-
-                  {/* Cable Description Pill with Live Directional / Ongoing Status */}
-                  <g transform={`translate(${labelX}, ${labelY})`}>
-                    <rect
-                      x={-labelW / 2}
-                      y="-9"
-                      width={labelW}
-                      height="18"
-                      rx="4.5"
-                      fill="var(--bg-canvas)"
-                      fillOpacity="0.9"
-                      stroke={
-                        isLinkActive
-                          ? coreColor
-                          : isEstablished
-                          ? '#34D399'
-                          : 'var(--border-subtle)'
-                      }
-                      strokeOpacity={isLinkActive ? 0.7 : isEstablished ? 0.45 : 0.75}
-                      strokeWidth={isLinkActive ? 1 : 0.75}
+                  {/* Incoming Lane (b -> a) */}
+                  {isInActive && (
+                    <path
+                      d={inPathD}
+                      fill="none"
+                      stroke={activeStrokeColor}
+                      strokeOpacity="0.24"
+                      strokeWidth="5.5"
+                      strokeLinecap="round"
+                      filter="url(#packet-glow)"
                     />
-                    {isEstablished && (
-                      <circle
-                        cx={-labelW / 2 + 8}
-                        cy="0"
-                        r="2.4"
-                        fill="#34D399"
-                      />
-                    )}
-                    <text
-                      x={isEstablished ? 4 : 0}
-                      y="3"
-                      textAnchor="middle"
-                      fill={
-                        isLinkActive
-                          ? 'var(--svg-text-primary)'
-                          : isEstablished
-                          ? 'var(--svg-text-secondary)'
-                          : 'var(--svg-text-muted)'
-                      }
-                      fontSize="8.8"
-                      fontFamily="var(--font-mono)"
-                      fontWeight={isLinkActive ? '700' : '500'}
-                    >
-                      {cable.label}
-                      {isLinkActive && (
-                        <tspan fill={coreColor}>
-                          {isForward ? ' • OUT →' : ' • ← IN'}
-                        </tspan>
-                      )}
-                      {isEstablished && (
-                        <tspan fill="#34D399">{' • LIVE'}</tspan>
-                      )}
-                    </text>
-                  </g>
+                  )}
+                  <path
+                    d={inPathD}
+                    fill="none"
+                    stroke={isInActive ? activeStrokeColor : idleColor}
+                    strokeOpacity={isInActive ? 1 : isEstablished ? 0.42 : 0.38}
+                    strokeWidth={isInActive ? 2.2 : 1.4}
+                    strokeDasharray="6 5"
+                    markerEnd={isInActive ? 'url(#lane-arrow-active)' : idleMarker}
+                    className={
+                      isInActive
+                        ? 'animate-dash-flow'
+                        : isEstablished
+                        ? 'animate-dash-ambient'
+                        : undefined
+                    }
+                  />
                 </motion.g>
               );
             })}
@@ -980,7 +864,7 @@ export function NetworkTopology({
                       />
                     </g>
 
-                    {/* Description Block: Right Side for DNS Stacked Column, Centered Under Icon Everywhere Else */}
+                    {/* Description Block */}
                     {!rightSide ? (
                       <g transform="translate(0, 46)">
                         <rect
@@ -1162,7 +1046,7 @@ export function NetworkTopology({
             })}
           </g>
 
-          {/* 3. Animated Clickable Active Packet Pill */}
+          {/* 3. Animated Clickable Active Packet Pill (Rides along active lane) */}
           {showActivePacket && activePacket && activeKeyframes && (
             <motion.g
               key={`${protocol.id}-${activePacket.id}-${currentGlobalPacketIndex}-${dropPhase}`}
