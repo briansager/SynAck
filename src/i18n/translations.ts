@@ -29,6 +29,8 @@ export interface TranslationStrings {
   catSec: string;
   stepsUnit: string;
   pktsUnit: string;
+  explored: string;
+  resetProgress: string;
   // Stage
   viewNetwork: string;
   viewSequence: string;
@@ -99,6 +101,8 @@ const EN: TranslationStrings = {
   catSec: 'SEC',
   stepsUnit: 'steps',
   pktsUnit: 'pkts',
+  explored: 'explored',
+  resetProgress: 'Reset progress',
   viewNetwork: 'NETWORK',
   viewSequence: 'SEQUENCE',
   viewRace: 'RACE',

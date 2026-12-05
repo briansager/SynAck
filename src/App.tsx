@@ -24,6 +24,7 @@ import {
   useSimulation,
   type FlatPacketEntry,
 } from './hooks/useSimulation';
+import { useCompletedProtocols } from './hooks/useCompletedProtocols';
 import {
   parseUrlHashState,
   syncUrlHash,
@@ -90,6 +91,14 @@ export default function App() {
   const [theme, setTheme] = useState<AppTheme>(() => getInitialTheme());
   const hasManualThemeRef = useRef<boolean>(getStoredTheme() !== null);
   const copyTimerRef = useRef<number | null>(null);
+  const { completedIds, markCompleted, resetCompleted } = useCompletedProtocols();
+
+  // Automatically mark the active protocol completed once playback/stepping reaches its final frame
+  useEffect(() => {
+    if (sim.hasStarted && sim.isComplete && sim.totalPackets > 0) {
+      markCompleted(sim.selectedProtocolId);
+    }
+  }, [sim.hasStarted, sim.isComplete, sim.totalPackets, sim.selectedProtocolId, markCompleted]);
 
   // Apply theme to <html>
   useEffect(() => {
@@ -281,6 +290,11 @@ export default function App() {
             activeProtocol={sim.protocol}
             selectedProtocolId={sim.selectedProtocolId}
             currentStepIndex={sim.currentStepIndex}
+            completedIds={completedIds}
+            onResetCompleted={() => {
+              resetCompleted();
+              telemetrySynth.playUiClick();
+            }}
             onSelectProtocol={sim.selectProtocol}
             onJumpToStep={sim.jumpToStep}
           />
@@ -484,6 +498,11 @@ export default function App() {
                 activeProtocol={sim.protocol}
                 selectedProtocolId={sim.selectedProtocolId}
                 currentStepIndex={sim.currentStepIndex}
+                completedIds={completedIds}
+                onResetCompleted={() => {
+                  resetCompleted();
+                  telemetrySynth.playUiClick();
+                }}
                 onSelectProtocol={sim.selectProtocol}
                 onJumpToStep={sim.jumpToStep}
                 onCloseMobile={() => setMobileProtocolsOpen(false)}

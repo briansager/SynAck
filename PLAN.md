@@ -79,3 +79,7 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 ### Milestone 12: Multi-Language i18n Switcher (22 Languages) & RTL Support
 - Built zero-dependency React Context i18n system (`src/i18n/I18nContext.tsx`, `languages.ts`, `translations.ts`) with `localStorage` persistence (`synack_lang`) and browser language auto-detection across all 22 languages (`EN`, `ES`, `PT`, `FR`, `IT`, `DE`, `NL`, `PL`, `SQ`, `TR`, `ID`, `VI`, `EL`, `UK`, `RU`, `ZH-CN`, `ZH-TW`, `JA`, `KO`, `HI`, `AR`, `HE`).
 - Added a themed 2-column `LanguageModal.tsx` triggered from the Top Bar globe button, plus automatic `dir="rtl"` layout switching for Arabic and Hebrew with `dir="ltr"` guards on the SVG topology canvas, IP/port columns, and X-Ray Hex/ASCII dump.
+
+### Milestone 13: Sidebar Progress Checkmarks & Polish
+- Added `src/hooks/useCompletedProtocols.ts` persisting completed protocol IDs in `localStorage` (`synack_completed_protocols`), automatically marking protocols completed when the final frame is reached during playback or stepping.
+- Added uncompleted rings (`○`), animated emerald checkmark badges (`✓`), an `X / 39` exploration progress bar, and an unobtrusive progress reset button in `ProtocolSidebar.tsx` wired through `useI18n()`.

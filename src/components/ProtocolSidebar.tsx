@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Layers, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Check, ChevronDown, ChevronRight, Layers, RotateCcw, X } from 'lucide-react';
 import {
   PROTOCOLS,
   PROTOCOL_ACCENTS,
@@ -24,6 +25,8 @@ interface ProtocolSidebarProps {
   activeProtocol: ProtocolDefinition;
   selectedProtocolId: string;
   currentStepIndex: number;
+  completedIds: Set<string>;
+  onResetCompleted: () => void;
   onSelectProtocol: (id: string) => void;
   onJumpToStep: (stepIndex: number) => void;
   onCloseMobile?: () => void;
@@ -33,6 +36,8 @@ export function ProtocolSidebar({
   activeProtocol,
   selectedProtocolId,
   currentStepIndex,
+  completedIds,
+  onResetCompleted,
   onSelectProtocol,
   onJumpToStep,
   onCloseMobile,
@@ -68,6 +73,37 @@ export function ProtocolSidebar({
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Exploration Progress Bar (X / 39) */}
+        <div className="mb-2.5 space-y-1">
+          <div className="flex items-center justify-between text-[10px] font-mono">
+            <span className="text-slate-400">
+              <span dir="ltr" className="text-emerald-400 font-semibold">
+                {completedIds.size} / {PROTOCOLS.length}
+              </span>{' '}
+              {t('explored')}
+            </span>
+            {completedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={onResetCompleted}
+                title={t('resetProgress')}
+                aria-label={t('resetProgress')}
+                className="text-slate-500 hover:text-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+          <div className="h-[3px] w-full rounded-full bg-[var(--bg-canvas)] overflow-hidden border border-[var(--border-subtle)]/60">
+            <div
+              className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+              style={{
+                width: `${Math.round((completedIds.size / Math.max(1, PROTOCOLS.length)) * 100)}%`,
+              }}
+            />
           </div>
         </div>
 
@@ -145,10 +181,30 @@ export function ProtocolSidebar({
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-100 truncate">
-                      {proto.name}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {completedIds.has(proto.id) ? (
+                        <motion.span
+                          key={`done-${proto.id}`}
+                          initial={{ scale: 0.5, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                          title="Completed"
+                          className="w-4 h-4 rounded-full bg-emerald-400/20 border border-emerald-400/50 text-emerald-400 flex items-center justify-center shrink-0"
+                        >
+                          <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                        </motion.span>
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="w-4 h-4 rounded-full border border-[var(--border-strong)]/80 shrink-0"
+                        />
+                      )}
+                      <span className="text-xs font-semibold text-slate-100 truncate">
+                        {proto.name}
+                      </span>
+                    </div>
                     <span
+                      dir="ltr"
                       className={`text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${accent.bgClass} ${accent.textClass} ${accent.borderClass}`}
                     >
                       L{proto.osiLayer}
