@@ -361,8 +361,10 @@ export default function App() {
             {viewMode === 'network' ? (
               <NetworkTopology
                 protocol={sim.protocol}
+                packetLog={sim.packetLog}
                 activePacket={sim.activePacket}
                 currentGlobalPacketIndex={sim.currentGlobalPacketIndex}
+                hasStarted={sim.hasStarted}
                 speed={sim.speed}
                 faultMode={sim.faultMode}
                 dropPhase={sim.dropPhase}

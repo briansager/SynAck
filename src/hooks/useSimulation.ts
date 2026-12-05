@@ -35,6 +35,7 @@ export interface SimulationState {
   activeStep: ProtocolStep;
   activePacket: PacketDefinition | null;
   isPlaying: boolean;
+  hasStarted: boolean;
   isComplete: boolean;
   speed: PlaybackSpeed;
   faultMode: FaultMode;
@@ -88,6 +89,7 @@ export function useSimulation(
   });
   const [currentPacketIndex, setCurrentPacketIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [hasStarted, setHasStarted] = useState<boolean>(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [faultMode, setFaultModeState] = useState<FaultMode>(
     initialOptions.faultMode ?? 'none'
@@ -268,6 +270,7 @@ export function useSimulation(
       if (patch.dnsCache !== undefined || patch.tlsResumption !== undefined) {
         clearRetransmitTimer();
         setIsPlaying(false);
+        setHasStarted(false);
         setDropPhase('idle');
         setDroppedPacketIndices([]);
         const recomputed = applyLabConfig(baseProtocol, nextConfig);
@@ -289,6 +292,7 @@ export function useSimulation(
       setCurrentStepIndex(firstPos.stepIndex);
       setCurrentPacketIndex(firstPos.packetIndex);
       setIsPlaying(false);
+      setHasStarted(false);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
     },
@@ -305,6 +309,7 @@ export function useSimulation(
       setCurrentStepIndex(clampedStep);
       setCurrentPacketIndex(0);
       setIsPlaying(false);
+      setHasStarted(clampedStep > 0);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
       const firstPkt = recomputed.steps[clampedStep]?.packets[0];
@@ -334,6 +339,11 @@ export function useSimulation(
   }, []);
 
   const stepForward = useCallback(() => {
+    if (!hasStarted) {
+      setHasStarted(true);
+      triggerPacketArrival(currentGlobalPacketIndex);
+      return;
+    }
     const nextGlobal = currentGlobalPacketIndex + 1;
     if (nextGlobal >= totalPackets) {
       setIsPlaying(false);
@@ -345,7 +355,7 @@ export function useSimulation(
       setCurrentPacketIndex(target.packetIndexInStep);
       triggerPacketArrival(nextGlobal);
     }
-  }, [currentGlobalPacketIndex, totalPackets, flatPackets, triggerPacketArrival]);
+  }, [hasStarted, currentGlobalPacketIndex, totalPackets, flatPackets, triggerPacketArrival]);
 
   const stepBack = useCallback(() => {
     clearRetransmitTimer();
@@ -363,6 +373,7 @@ export function useSimulation(
   const reset = useCallback(() => {
     clearRetransmitTimer();
     setIsPlaying(false);
+    setHasStarted(false);
     const firstPos = getFirstActivePosition(protocol);
     setCurrentStepIndex(firstPos.stepIndex);
     setCurrentPacketIndex(firstPos.packetIndex);
@@ -377,6 +388,7 @@ export function useSimulation(
       const clamped = Math.max(0, Math.min(stepIndex, protocol.steps.length - 1));
       setCurrentStepIndex(clamped);
       setCurrentPacketIndex(0);
+      setHasStarted(true);
       setDropPhase('idle');
       const entry = flatPackets.find(
         (e) => e.stepIndex === clamped && e.packetIndexInStep === 0
@@ -395,6 +407,7 @@ export function useSimulation(
       const target = flatPackets[clamped];
       if (target) {
         setIsPlaying(false);
+        setHasStarted(true);
         setDropPhase('idle');
         setCurrentStepIndex(target.stepIndex);
         setCurrentPacketIndex(target.packetIndexInStep);
@@ -412,9 +425,24 @@ export function useSimulation(
       setCurrentPacketIndex(firstPos.packetIndex);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
+      setHasStarted(true);
+      setIsPlaying(true);
+      return;
+    }
+    if (!hasStarted) {
+      setHasStarted(true);
+      triggerPacketArrival(currentGlobalPacketIndex);
     }
     setIsPlaying(true);
-  }, [isComplete, clearRetransmitTimer, getFirstActivePosition, protocol]);
+  }, [
+    isComplete,
+    hasStarted,
+    clearRetransmitTimer,
+    getFirstActivePosition,
+    protocol,
+    triggerPacketArrival,
+    currentGlobalPacketIndex,
+  ]);
 
   const pause = useCallback(() => {
     setIsPlaying(false);
@@ -473,6 +501,7 @@ export function useSimulation(
     activeStep,
     activePacket,
     isPlaying,
+    hasStarted,
     isComplete,
     speed,
     faultMode,
