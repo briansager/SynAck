@@ -2,7 +2,8 @@
 
 **SynAck** is a 100% client-side, dark-mode network telemetry console that visualizes how internet protocols exchange packets in real time—built for engineers, students, and systems enthusiasts.
 
-**Live Demo:** [https://briansager.github.io/SynAck/](https://briansager.github.io/SynAck/)
+**Live Demo:** [https://syn-ack.vercel.app/](https://syn-ack.vercel.app/)  
+**GitHub Pages Mirror:** [https://briansager.github.io/SynAck/](https://briansager.github.io/SynAck/)
 
 ---
 
@@ -49,4 +50,6 @@ npm run build
 
 ## Deployment
 
-SynAck is configured for zero-cost static hosting on **GitHub Pages** via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Every push to `main` runs `npm ci && npm run build` with `base: '/SynAck/'` and publishes `./dist` automatically.
+SynAck is dual-host ready for zero-cost static deployment:
+- **Vercel (Primary):** Automatically builds with `base: '/'` (`VERCEL=1`) and SPA rewrites via [`vercel.json`](vercel.json) at [https://syn-ack.vercel.app/](https://syn-ack.vercel.app/).
+- **GitHub Pages (Mirror):** Automatically builds with `base: '/SynAck/'` and deploys `./dist` on push to `main` via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
