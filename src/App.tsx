@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { GitCommitHorizontal, Keyboard, Network, Trophy, X } from 'lucide-react';
 import { TopBar } from './components/TopBar';
@@ -22,8 +22,11 @@ import {
   useSimulation,
   type FlatPacketEntry,
 } from './hooks/useSimulation';
-
-type StageViewMode = 'network' | 'sequence' | 'race';
+import {
+  parseUrlHashState,
+  syncUrlHash,
+  type StageViewMode,
+} from './utils/urlState';
 
 const SHORTCUTS = [
   { keys: 'Space', desc: 'Play / Pause simulation' },
@@ -36,14 +39,56 @@ const SHORTCUTS = [
 ];
 
 export default function App() {
-  const sim = useSimulation('http');
-  const [viewMode, setViewMode] = useState<StageViewMode>('network');
+  const initialUrlState = useMemo(() => parseUrlHashState(), []);
+  const sim = useSimulation({
+    protocolId: initialUrlState.protocolId,
+    faultMode: initialUrlState.faultMode,
+    labConfig: initialUrlState.labConfig,
+  });
+  const [viewMode, setViewMode] = useState<StageViewMode>(
+    initialUrlState.viewMode
+  );
   const [inspectedPacket, setInspectedPacket] =
     useState<PacketDefinition | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [mobileProtocolsOpen, setMobileProtocolsOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  // Sync active telemetry state to URL hash cleanly
+  useEffect(() => {
+    syncUrlHash({
+      protocolId: sim.selectedProtocolId,
+      viewMode,
+      faultMode: sim.faultMode,
+      labConfig: sim.labConfig,
+    });
+  }, [sim.selectedProtocolId, viewMode, sim.faultMode, sim.labConfig]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyLink = useCallback(() => {
+    const shareUrl = window.location.href;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(shareUrl);
+    }
+    setLinkCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setLinkCopied(false);
+      copyTimerRef.current = null;
+    }, 1500);
+  }, []);
 
   // Global keyboard shortcuts (disabled when typing in inputs or Command Palette is open)
   useEffect(() => {
@@ -141,8 +186,10 @@ export default function App() {
         protocol={sim.protocol}
         audioEnabled={sim.audioEnabled}
         showShortcuts={showShortcuts}
+        linkCopied={linkCopied}
         onToggleAudio={sim.toggleAudio}
         onOpenSearch={() => setIsPaletteOpen(true)}
+        onCopyLink={handleCopyLink}
         onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
         onOpenProtocolsDrawer={() => {
           setMobileInspectorOpen(false);
@@ -315,6 +362,7 @@ export default function App() {
             isPlaying={sim.isPlaying}
             speed={sim.speed}
             faultMode={sim.faultMode}
+            labConfig={sim.labConfig}
             onSetSpeed={sim.setSpeed}
             onSetFaultMode={sim.setFaultMode}
             onTogglePlay={sim.togglePlay}

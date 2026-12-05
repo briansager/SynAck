@@ -1,9 +1,11 @@
 import {
   Activity,
+  Check,
   FileText,
   HelpCircle,
   Layers,
   Search,
+  Share2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -17,8 +19,10 @@ interface TopBarProps {
   protocol: ProtocolDefinition;
   audioEnabled: boolean;
   showShortcuts: boolean;
+  linkCopied: boolean;
   onToggleAudio: () => void;
   onOpenSearch: () => void;
+  onCopyLink: () => void;
   onToggleShortcuts: () => void;
   onOpenProtocolsDrawer: () => void;
   onOpenInspectorDrawer: () => void;
@@ -28,8 +32,10 @@ export function TopBar({
   protocol,
   audioEnabled,
   showShortcuts,
+  linkCopied,
   onToggleAudio,
   onOpenSearch,
+  onCopyLink,
   onToggleShortcuts,
   onOpenProtocolsDrawer,
   onOpenInspectorDrawer,
@@ -126,6 +132,31 @@ export function TopBar({
           <kbd className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-400">
             Ctrl+K
           </kbd>
+        </button>
+
+        {/* Share / Copy Deep-Link */}
+        <button
+          type="button"
+          onClick={onCopyLink}
+          title="Copy shareable telemetry link"
+          aria-label="Copy shareable link"
+          className={`h-8 px-2 sm:px-2.5 rounded-md border transition-all flex items-center gap-1.5 text-[11px] font-mono cursor-pointer ${
+            linkCopied
+              ? 'bg-emerald-400/15 border-emerald-400/50 text-emerald-300 font-semibold'
+              : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {linkCopied ? (
+            <>
+              <Check className="w-3.5 h-3.5" />
+              <span>COPIED</span>
+            </>
+          ) : (
+            <>
+              <Share2 className="w-3.5 h-3.5 text-sky-400" />
+              <span className="hidden md:inline">Share</span>
+            </>
+          )}
         </button>
 
         {/* Audio Mute Toggle */}

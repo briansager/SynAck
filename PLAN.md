@@ -53,3 +53,7 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 ### Milestone 5: Interactive Lab Controls & Live URL Composer
 - Add live **Lab Controls** in the Center Stage header for `DNS Cache` (`MISS` | `HIT`, dynamically skipping external DNS queries with `CACHED (0ms)` badges and recalculated timestamps) and `TLS Resumption` (`1-RTT` | `0-RTT`, compressing TLS/QUIC handshakes with `0-RTT EARLY DATA` indicators).
 - Add an **Interactive URL / Request Composer** bar (`GET` | `POST` | `DELETE`, editable Host & Path input, `200 OK` | `404` | `500` status selector) powered by `src/utils/applyLabConfig.ts` to live-inject custom headers, status tints, and payloads into the topology, Packet Flow log, Step Details, and X-Ray Hex/ASCII dump.
+
+### Milestone 6: Shareable Telemetry (URL Deep-Linking & Capture Export)
+- Sync active protocol (`p`), stage view (`v`), fault mode (`f`), DNS cache (`dns`), TLS resumption (`tls`), and HTTP method/status (`m`/`st`) to `window.location.hash` via `window.history.replaceState` with safe initial hydration (`src/utils/urlState.ts`) and a Top Bar **Share / Copy Link** button.
+- Add `.JSON` (`synack-<protocol>-capture.json` with full L2–L7 headers) and `.TXT` (Wireshark/tcpdump-style aligned `synack-<protocol>-trace.txt`) packet capture exports in `PacketFlowPanel.tsx`.

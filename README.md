@@ -8,12 +8,16 @@
 
 ## Key Features
 
-- **6 Interactive Protocols:** Step-by-step packet simulations for **HTTP/1.1**, **HTTPS (TLS 1.3)**, **DNS**, **WebSocket (RFC 6455)**, **TCP (RFC 9293)**, and **QUIC (HTTP/3)** with OSI Layer 1–7 highlighting.
-- **Dual-Mode Stage (`NETWORK` | `SEQUENCE`):** Toggle seamlessly between an animated SVG hardware topology and a synchronized UML-style sequence diagram with vertical node lifelines.
-- **Click-to-X-Ray Packet Dissector:** Click any traveling packet pill, sequence arrow, or Wireshark-style log row to pause playback and inspect encapsulated OSI headers (`L2 Ethernet` → `L3 IPv4` → `L4 TCP/UDP` → `L7 Payload`) alongside a live monospace **Hex / ASCII dump**.
+- **8 Interactive Protocols:** Step-by-step packet simulations for **HTTP/1.1**, **HTTPS (TLS 1.3)**, **DNS**, **WebSocket (RFC 6455)**, **TCP (RFC 9293)**, **QUIC (HTTP/3)**, **WebRTC (P2P)**, and **SSH (SSH-2.0)** with OSI Layer 1–7 highlighting.
+- **Tri-Mode Stage (`NETWORK` | `SEQUENCE` | `RACE`):**
+  - **Network:** Animated SVG hardware topology with glowing node states and traveling packet pills.
+  - **Sequence:** Live UML-style sequence diagram with vertical node lifelines and directional arrows.
+  - **Split-Screen Race Mode:** Side-by-side protocol comparison (`HTTPS vs QUIC`, `HTTP vs HTTPS`, `WebSocket vs HTTP`, or any custom pair) on a shared clock with Finish-Line Delta telemetry and victory chime.
+- **Live Lab Controls & URL Composer:** Toggle **DNS Cache (`MISS` | `HIT` 0ms)** and **TLS Resumption (`1-RTT` | `0-RTT` Early Data)** in real time, and customize the **HTTP Method (`GET`/`POST`/`DELETE`)**, **Host & Path**, and **Status Code (`200`/`404`/`500`)**—dynamically updating packet pills, headers, and Hex/ASCII dumps.
+- **Click-to-X-Ray Packet Dissector:** Click any traveling packet pill, sequence arrow, race frame, or Packet Flow row to pause playback and inspect encapsulated OSI headers (`L2 Ethernet` → `L3 IPv4` → `L4 TCP/UDP` → `L7 Payload`) with a live monospace **Hex / ASCII dump**.
 - **Fault Injection (`NORMAL` | `LATENCY` | `DROP`):** Simulate `+300ms JITTER` high-latency links or mid-flight packet drops with red error logging and automatic visual retransmission.
-- **Procedural Web Audio Telemetry:** Zero-asset Web Audio API synthesizer generating subtle pitch-mapped blips per protocol (and a distinct low fault buzz on drops), muted by default.
-- **Command Palette & Keyboard Shortcuts:** Press `Ctrl+K` / `Cmd+K` to fuzzy-jump to any protocol or step, plus `Space` (Play/Pause), `←`/`→` (Step), `R` (Reset), `M` (Mute), `?` (Shortcuts), and `Esc` (Close).
+- **Shareable Telemetry & Capture Export:** Live URL hash deep-linking with a one-click **Share / Copy Link** button, plus **`.JSON`** (full L2–L7 capture) and **`.TXT`** (Wireshark/tcpdump-style trace) export directly from the Packet Flow panel.
+- **Procedural Web Audio & Keyboard Shortcuts:** Zero-asset Web Audio API synthesizer (muted by default), `Ctrl+K` / `Cmd+K` Command Palette, `Space` (Play/Pause), `←`/`→` (Step), `R` (Reset), `M` (Mute), `?` (Shortcuts), and `Esc` (Close).
 - **Responsive Telemetry Console:** Full 4-panel desktop workspace that adapts cleanly into slide-over drawers on tablet and mobile viewports.
 
 ---

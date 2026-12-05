@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   AlertTriangle,
+  Download,
   Pause,
   Play,
   RotateCcw,
@@ -18,6 +19,11 @@ import type {
   FlatPacketEntry,
   PlaybackSpeed,
 } from '../hooks/useSimulation';
+import type { LabConfig } from '../utils/applyLabConfig';
+import {
+  exportCaptureJson,
+  exportCaptureTxt,
+} from '../utils/exportCapture';
 
 interface PacketFlowPanelProps {
   protocol: ProtocolDefinition;
@@ -27,6 +33,7 @@ interface PacketFlowPanelProps {
   isPlaying: boolean;
   speed: PlaybackSpeed;
   faultMode: FaultMode;
+  labConfig: LabConfig;
   onSetSpeed: (speed: PlaybackSpeed) => void;
   onSetFaultMode: (mode: FaultMode) => void;
   onTogglePlay: () => void;
@@ -52,6 +59,7 @@ export function PacketFlowPanel({
   isPlaying,
   speed,
   faultMode,
+  labConfig,
   onSetSpeed,
   onSetFaultMode,
   onTogglePlay,
@@ -84,8 +92,39 @@ export function PacketFlowPanel({
             <span className="xs:hidden">Flow</span>
           </div>
           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-400">
-            {currentGlobalPacketIndex + 1}/{totalPackets}
+            {packetLog.length > 0 ? `${currentGlobalPacketIndex + 1}/${totalPackets}` : '0/0'}
           </span>
+
+          {/* Export Capture (.JSON / .TXT) */}
+          <div
+            className="hidden sm:flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5 text-[10px] font-mono"
+            title="Export captured frames"
+          >
+            <span className="px-1.5 text-slate-500 flex items-center gap-1">
+              <Download className="w-3 h-3 text-sky-400" />
+              <span className="hidden xl:inline">EXPORT</span>
+            </span>
+            <button
+              type="button"
+              disabled={packetLog.length === 0}
+              onClick={() =>
+                exportCaptureJson(protocol, packetLog, faultMode, labConfig)
+              }
+              className="px-1.5 py-0.5 rounded text-slate-300 hover:text-sky-300 hover:bg-[var(--bg-elevated)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              .JSON
+            </button>
+            <button
+              type="button"
+              disabled={packetLog.length === 0}
+              onClick={() =>
+                exportCaptureTxt(protocol, packetLog, faultMode, labConfig)
+              }
+              className="px-1.5 py-0.5 rounded text-slate-300 hover:text-sky-300 hover:bg-[var(--bg-elevated)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              .TXT
+            </button>
+          </div>
         </div>
 
         {/* Fault Mode + Transport Controls */}

@@ -63,17 +63,41 @@ export interface SimulationState {
 
 const BASE_INTERVAL_MS = 1650;
 
-export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationState {
-  const [selectedProtocolId, setSelectedProtocolId] = useState<string>(initialProtocolId);
-  const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+export interface InitialSimulationOptions {
+  protocolId?: string;
+  faultMode?: FaultMode;
+  labConfig?: LabConfig;
+}
+
+export function useSimulation(
+  initialOptions: InitialSimulationOptions = {}
+): SimulationState {
+  const [selectedProtocolId, setSelectedProtocolId] = useState<string>(
+    initialOptions.protocolId ?? PROTOCOLS[0].id
+  );
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(() => {
+    const base =
+      PROTOCOLS.find((p) => p.id === (initialOptions.protocolId ?? PROTOCOLS[0].id)) ??
+      PROTOCOLS[0];
+    const configured = applyLabConfig(
+      base,
+      initialOptions.labConfig ?? DEFAULT_LAB_CONFIG
+    );
+    const firstActive = configured.steps.findIndex((s) => s.packets.length > 0);
+    return firstActive >= 0 ? firstActive : 0;
+  });
   const [currentPacketIndex, setCurrentPacketIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
-  const [faultMode, setFaultModeState] = useState<FaultMode>('none');
+  const [faultMode, setFaultModeState] = useState<FaultMode>(
+    initialOptions.faultMode ?? 'none'
+  );
   const [dropPhase, setDropPhase] = useState<DropPhase>('idle');
   const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
   const [droppedPacketIndices, setDroppedPacketIndices] = useState<number[]>([]);
-  const [labConfig, setLabConfig] = useState<LabConfig>(DEFAULT_LAB_CONFIG);
+  const [labConfig, setLabConfig] = useState<LabConfig>(
+    initialOptions.labConfig ?? DEFAULT_LAB_CONFIG
+  );
 
   const retransmitTimerRef = useRef<number | null>(null);
 
