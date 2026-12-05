@@ -26,9 +26,16 @@ interface NetworkTopologyProps {
   onInspectActivePacket: () => void;
 }
 
-const VIEW_WIDTH = 980;
+const VIEW_WIDTH = 1220;
 const VIEW_HEIGHT = 440;
-const ICON_SCALE = 2.1; // ~68px isometric hardware footprint directly on the canvas
+const ICON_SCALE = 2.08; // ~68px prominent isometric hardware footprint
+
+type CableStyle = 'lan' | 'fiber' | 'backbone' | 'udp' | 'p2p';
+
+interface CableMeta {
+  style: CableStyle;
+  label: string;
+}
 
 function resolveIsometricKind(
   protocolId: string,
@@ -45,6 +52,59 @@ function resolveIsometricKind(
   return node.icon;
 }
 
+function classifyCable(
+  fromNode: TopologyNode,
+  toNode: TopologyNode,
+  protocolId: string
+): CableMeta {
+  const pair = [fromNode.id, toNode.id];
+  const icons = [fromNode.icon, toNode.icon];
+
+  // WebRTC direct P2P tunnel
+  if (protocolId === 'webrtc' && pair.includes('peerA') && pair.includes('peerB')) {
+    return { style: 'p2p', label: 'P2P • ICE / SRTP' };
+  }
+  if (pair.includes('stun')) {
+    return { style: 'udp', label: 'STUN • UDP/19302' };
+  }
+  if (pair.includes('signal')) {
+    return { style: 'fiber', label: 'WSS • Signaling' };
+  }
+
+  // DNS / Resolver links
+  if (icons.includes('dns') || pair.includes('resolver')) {
+    if (pair.includes('client')) {
+      return { style: 'udp', label: 'UDP/53 • Stub' };
+    }
+    return { style: 'udp', label: 'UDP/53 • Anycast' };
+  }
+
+  // Client <-> Router LAN / Wi-Fi
+  if (icons.includes('client') && icons.includes('router')) {
+    if (protocolId === 'quic') {
+      return { style: 'lan', label: 'Wi-Fi / 5G • UDP' };
+    }
+    return { style: 'lan', label: 'LAN • 1Gbps Cat6' };
+  }
+
+  // Router <-> Internet WAN Fiber
+  if (icons.includes('router') && icons.includes('internet')) {
+    return { style: 'fiber', label: 'WAN • Fiber' };
+  }
+
+  // Internet <-> Web/Origin Server Backbone
+  if (icons.includes('internet') && icons.includes('server')) {
+    return { style: 'backbone', label: '10GbE • Fiber' };
+  }
+
+  // Router <-> Server (TCP, SSH, WebSocket)
+  if (icons.includes('router') && icons.includes('server')) {
+    return { style: 'fiber', label: 'WAN • 10GbE Fiber' };
+  }
+
+  return { style: 'fiber', label: 'WAN • Routed' };
+}
+
 export function NetworkTopology({
   protocol,
   activePacket,
@@ -54,18 +114,29 @@ export function NetworkTopology({
   dropPhase,
   onInspectActivePacket,
 }: NetworkTopologyProps) {
-  // Map normalized node coordinates with generous right margin so side descriptions never clip
+  // Dynamically spread each protocol's nodes across the full 1220px canvas width
+  // leaving ~225px on the right for the rightmost device's side description block
   const nodePositions = useMemo(() => {
+    const xs = protocol.nodes.map((n) => n.x);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const spanX = Math.max(0.01, maxX - minX);
+
+    const leftPad = 82;
+    const rightAnchor = 990;
+    const usableW = rightAnchor - leftPad;
+
     const map = new Map<string, { node: TopologyNode; cx: number; cy: number }>();
     protocol.nodes.forEach((node) => {
-      const cx = Math.round(70 + node.x * 740);
-      const cy = Math.round(32 + node.y * 372);
+      const normX = (node.x - minX) / spanX;
+      const cx = Math.round(leftPad + normX * usableW);
+      const cy = Math.round(28 + node.y * 378);
       map.set(node.id, { node, cx, cy });
     });
     return map;
   }, [protocol.nodes]);
 
-  // Identify nodes that have a horizontal link going directly to their right
+  // Identify nodes with a horizontal link exiting directly to their right
   const hasRightHorizontalLink = useMemo(() => {
     const set = new Set<string>();
     protocol.links.forEach((link) => {
@@ -105,7 +176,7 @@ export function NetworkTopology({
     ? PROTOCOL_ACCENTS[activePacket.protocol]
     : PROTOCOL_ACCENTS[protocol.accent];
 
-  // Build traveling packet path: clamped 16%..84% outside icon edges & offset -26px above links
+  // Build traveling packet path: clamped outside icon edges & elevated -26px above cables
   const travelData = useMemo(() => {
     if (activeRoute.length < 2) return null;
     const rawPts = activeRoute
@@ -114,14 +185,13 @@ export function NetworkTopology({
 
     if (rawPts.length < 2) return null;
 
-    // Clamp start and end slightly outside the large hardware icon edges
     const pts = rawPts.map((p) => ({ cx: p.cx, cy: p.cy }));
     const first = pts[0];
     const second = pts[1];
     const startDx = second.cx - first.cx;
     const startDy = second.cy - first.cy;
     const startLen = Math.hypot(startDx, startDy);
-    const startTrim = startLen > 0 ? Math.min(0.22, 42 / startLen) : 0.15;
+    const startTrim = startLen > 0 ? Math.min(0.2, 46 / startLen) : 0.15;
     pts[0] = {
       cx: first.cx + startDx * startTrim,
       cy: first.cy + startDy * startTrim,
@@ -133,16 +203,16 @@ export function NetworkTopology({
     const endDx = last.cx - prev.cx;
     const endDy = last.cy - prev.cy;
     const endLen = Math.hypot(endDx, endDy);
-    const endTrim = endLen > 0 ? Math.min(0.22, 42 / endLen) : 0.15;
+    const endTrim = endLen > 0 ? Math.min(0.2, 46 / endLen) : 0.15;
     pts[lastIdx] = {
       cx: last.cx - endDx * endTrim,
       cy: last.cy - endDy * endTrim,
     };
 
-    // Elevate packet pills above links (-24px) so they never overlap icons or side labels
+    // Elevate packet pills cleanly above cables (-26px) so they never overlap cable labels or icons
     const elevatedPts = pts.map((p) => ({
       cx: p.cx,
-      cy: p.cy - 24,
+      cy: p.cy - 26,
     }));
 
     const dists: number[] = [0];
@@ -208,7 +278,7 @@ export function NetworkTopology({
     ? `RETX: ${activePacket.label}`
     : activePacket?.label ?? '';
 
-  const pillWidth = Math.max(106, displayLabel.length * 7.6 + 32);
+  const pillWidth = Math.max(108, displayLabel.length * 7.6 + 32);
   const latencyMultiplier = faultMode === 'latency' ? 2.25 : 1;
   const animDuration = isDropped
     ? Math.max(0.45, 0.72 / speed)
@@ -220,7 +290,7 @@ export function NetworkTopology({
     <div className="flex-1 min-h-0 w-full flex items-center justify-center px-2 sm:px-3 pb-2">
       <svg
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        className="w-full h-full max-w-[1100px] max-h-[480px]"
+        className="w-full h-full max-h-[490px]"
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={`${protocol.name} network topology diagram`}
@@ -245,7 +315,7 @@ export function NetworkTopology({
           </filter>
         </defs>
 
-        {/* 1. Network Links (Anchored directly to hardware centers, behind devices) */}
+        {/* 1. Detailed Cisco Packet Tracer–Style Cables + Port Status LEDs + Midpoint Labels */}
         <g>
           {protocol.links.map((link) => {
             const p1 = nodePositions.get(link.from);
@@ -253,35 +323,151 @@ export function NetworkTopology({
             if (!p1 || !p2) return null;
 
             const isLinkActive = activeEdgeSet.has(`${link.from}->${link.to}`);
-            const linkColor =
+            const cable = classifyCable(p1.node, p2.node, protocol.id);
+
+            const dx = p2.cx - p1.cx;
+            const dy = p2.cy - p1.cy;
+            const len = Math.hypot(dx, dy) || 1;
+            const ux = dx / len;
+            const uy = dy / len;
+
+            // Endpoint port LED positions right outside each device silhouette
+            const portOffset = 43;
+            const port1X = p1.cx + ux * portOffset;
+            const port1Y = p1.cy + uy * portOffset;
+            const port2X = p2.cx - ux * portOffset;
+            const port2Y = p2.cy - uy * portOffset;
+
+            const isVertical = Math.abs(dx) < 35;
+            const midX = (p1.cx + p2.cx) / 2;
+            const midY = (p1.cy + p2.cy) / 2;
+            const labelX = isVertical ? midX - 58 : midX;
+            const labelY = isVertical ? midY : midY + 18;
+            const labelW = Math.max(76, cable.label.length * 6.2 + 16);
+
+            const coreColor =
               isLinkActive && faultMode === 'latency'
                 ? 'var(--accent-http)'
                 : isLinkActive
                 ? activeAccent.cssVar
                 : 'var(--svg-dash-idle)';
 
+            const ledColor = isLinkActive ? '#34D399' : 'var(--svg-dash-idle)';
+
             return (
               <g key={`${link.from}-${link.to}`}>
+                {/* Outer Cable Sheath (for Fiber, Backbone, LAN) */}
+                {(cable.style === 'fiber' ||
+                  cable.style === 'backbone' ||
+                  cable.style === 'lan') && (
+                  <line
+                    x1={p1.cx}
+                    y1={p1.cy}
+                    x2={p2.cx}
+                    y2={p2.cy}
+                    stroke={isLinkActive ? activeAccent.color : 'var(--svg-track-idle)'}
+                    strokeOpacity={isLinkActive ? 0.25 : 0.95}
+                    strokeWidth={cable.style === 'backbone' ? 7 : 5.5}
+                    strokeLinecap="round"
+                  />
+                )}
+
+                {/* Secondary Inner Rail for High-Speed Fiber / Backbone */}
+                {(cable.style === 'fiber' || cable.style === 'backbone') && (
+                  <line
+                    x1={p1.cx}
+                    y1={p1.cy}
+                    x2={p2.cx}
+                    y2={p2.cy}
+                    stroke="var(--bg-canvas)"
+                    strokeOpacity="0.65"
+                    strokeWidth="2.4"
+                  />
+                )}
+
+                {/* Primary Signal Core / Animated Flow */}
                 <line
                   x1={p1.cx}
                   y1={p1.cy}
                   x2={p2.cx}
                   y2={p2.cy}
-                  stroke={isLinkActive ? activeAccent.color : 'var(--svg-track-idle)'}
-                  strokeOpacity={isLinkActive ? 0.24 : 1}
-                  strokeWidth={isLinkActive ? 5.5 : 2}
-                  strokeLinecap="round"
-                />
-                <line
-                  x1={p1.cx}
-                  y1={p1.cy}
-                  x2={p2.cx}
-                  y2={p2.cy}
-                  stroke={linkColor}
+                  stroke={coreColor}
                   strokeWidth={isLinkActive ? 2.2 : 1.5}
-                  strokeDasharray="7 6"
+                  strokeDasharray={
+                    cable.style === 'p2p'
+                      ? '10 5 3 5'
+                      : cable.style === 'udp'
+                      ? '5 5'
+                      : cable.style === 'lan'
+                      ? isLinkActive
+                        ? '8 5'
+                        : 'none'
+                      : '7 6'
+                  }
                   className={isLinkActive ? 'animate-dash-flow' : undefined}
                 />
+
+                {/* Packet Tracer Endpoint Port Status LEDs (Link Up / Active Indicators) */}
+                <g>
+                  <circle
+                    cx={port1X}
+                    cy={port1Y}
+                    r={isLinkActive ? 4 : 3}
+                    fill="var(--bg-canvas)"
+                    stroke={ledColor}
+                    strokeWidth="1.2"
+                  />
+                  <circle
+                    cx={port1X}
+                    cy={port1Y}
+                    r={isLinkActive ? 2.1 : 1.3}
+                    fill={ledColor}
+                    className={isLinkActive ? 'animate-led-pulse' : undefined}
+                  />
+
+                  <circle
+                    cx={port2X}
+                    cy={port2Y}
+                    r={isLinkActive ? 4 : 3}
+                    fill="var(--bg-canvas)"
+                    stroke={ledColor}
+                    strokeWidth="1.2"
+                  />
+                  <circle
+                    cx={port2X}
+                    cy={port2Y}
+                    r={isLinkActive ? 2.1 : 1.3}
+                    fill={ledColor}
+                    className={isLinkActive ? 'animate-led-pulse' : undefined}
+                  />
+                </g>
+
+                {/* Subtle Cable Description Pill (Positioned Below Cable, Clear of Packet Pills) */}
+                <g transform={`translate(${labelX}, ${labelY})`}>
+                  <rect
+                    x={-labelW / 2}
+                    y="-8.5"
+                    width={labelW}
+                    height="17"
+                    rx="4"
+                    fill="var(--bg-canvas)"
+                    fillOpacity="0.88"
+                    stroke={isLinkActive ? coreColor : 'var(--border-subtle)'}
+                    strokeOpacity={isLinkActive ? 0.55 : 0.75}
+                    strokeWidth="0.75"
+                  />
+                  <text
+                    x="0"
+                    y="3"
+                    textAnchor="middle"
+                    fill={isLinkActive ? 'var(--svg-text-primary)' : 'var(--svg-text-muted)'}
+                    fontSize="8.8"
+                    fontFamily="var(--font-mono)"
+                    fontWeight={isLinkActive ? '600' : '500'}
+                  >
+                    {cable.label}
+                  </text>
+                </g>
               </g>
             );
           })}
@@ -289,7 +475,7 @@ export function NetworkTopology({
 
         {/* High Latency Jitter Badge above Active Link */}
         {faultMode === 'latency' && travelData && (
-          <g transform={`translate(${travelData.midX}, ${travelData.midY - 26})`}>
+          <g transform={`translate(${travelData.midX}, ${travelData.midY - 28})`}>
             <rect
               x="-58"
               y="-11"
@@ -328,12 +514,15 @@ export function NetworkTopology({
             const isHighlighted = isEndpoint || isTransit;
             const deviceKind = resolveIsometricKind(protocol.id, node);
 
-            // Place side description immediately to the right; tuck slightly below link line if a horizontal link exits right
+            // Side description immediately to the right; tucked cleanly below horizontal outgoing cable
             const exitsRight = hasRightHorizontalLink.has(node.id);
-            const descX = 40;
-            const descY = exitsRight ? 12 : -24;
-            const ipPillW = Math.max(78, node.ip.length * 6.4 + 14);
-            const labelBlockW = Math.max(114, node.label.length * 7.6 + (isEndpoint ? 38 : 12));
+            const descX = 42;
+            const descY = exitsRight ? 22 : -24;
+            const ipPillW = Math.max(82, node.ip.length * 6.4 + 14);
+            const labelBlockW = Math.max(
+              120,
+              node.label.length * 7.6 + (isEndpoint ? 40 : 12)
+            );
 
             return (
               <g key={node.id} transform={`translate(${pos.cx}, ${pos.cy})`}>
@@ -401,7 +590,6 @@ export function NetworkTopology({
 
                 {/* Clean Side Description Block */}
                 <g transform={`translate(${descX}, ${descY})`}>
-                  {/* Subtle translucent canvas backdrop so grid lines never interfere */}
                   <rect
                     x="-6"
                     y="-4"
@@ -409,7 +597,7 @@ export function NetworkTopology({
                     height="56"
                     rx="8"
                     fill="var(--bg-canvas)"
-                    fillOpacity="0.82"
+                    fillOpacity="0.86"
                   />
 
                   {/* Line 1: Bold Device Name + Active SRC/DST Pill */}
@@ -494,7 +682,7 @@ export function NetworkTopology({
           })}
         </g>
 
-        {/* 3. Animated Clickable Active Packet Pill (Elevated above links, clear of icons & labels) */}
+        {/* 3. Animated Clickable Active Packet Pill (Elevated -26px Above Cables) */}
         {activePacket && activeKeyframes && (
           <motion.g
             key={`${protocol.id}-${activePacket.id}-${currentGlobalPacketIndex}-${dropPhase}`}
