@@ -1,0 +1,237 @@
+import { useEffect, useRef } from 'react';
+import {
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  StepForward,
+  Terminal,
+} from 'lucide-react';
+import {
+  PROTOCOL_ACCENTS,
+  type ProtocolDefinition,
+} from '../data/protocols';
+import type { FlatPacketEntry, PlaybackSpeed } from '../hooks/useSimulation';
+
+interface PacketFlowPanelProps {
+  protocol: ProtocolDefinition;
+  packetLog: FlatPacketEntry[];
+  currentGlobalPacketIndex: number;
+  totalPackets: number;
+  isPlaying: boolean;
+  speed: PlaybackSpeed;
+  onSetSpeed: (speed: PlaybackSpeed) => void;
+  onTogglePlay: () => void;
+  onStepForward: () => void;
+  onStepBack: () => void;
+  onReset: () => void;
+  onJumpToPacket: (index: number) => void;
+}
+
+const SPEEDS: PlaybackSpeed[] = [0.5, 1, 2];
+
+export function PacketFlowPanel({
+  protocol,
+  packetLog,
+  currentGlobalPacketIndex,
+  totalPackets,
+  isPlaying,
+  speed,
+  onSetSpeed,
+  onTogglePlay,
+  onStepForward,
+  onStepBack,
+  onReset,
+  onJumpToPacket,
+}: PacketFlowPanelProps) {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const nodeLabelMap = new Map(
+    protocol.nodes.map((n) => [n.id, { label: n.label, ip: n.ip }])
+  );
+
+  // Auto-scroll to newest packet row when packets arrive
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [packetLog.length, protocol.id]);
+
+  return (
+    <section className="h-[236px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
+      {/* Header + Compact Transport Bar */}
+      <div className="px-3.5 py-2 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0 select-none">
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
+            <Terminal className="w-3.5 h-3.5 text-sky-400" />
+            <span>Packet Flow</span>
+          </div>
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-400">
+            {currentGlobalPacketIndex + 1} / {totalPackets} FRAMES
+          </span>
+        </div>
+
+        {/* Transport Controls */}
+        <div className="flex items-center gap-2">
+          {/* Speed Selector */}
+          <div className="flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5">
+            {SPEEDS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => onSetSpeed(s)}
+                className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                  speed === s
+                    ? 'bg-[var(--bg-elevated)] text-sky-400 font-semibold border border-[var(--border-strong)]'
+                    : 'text-slate-500 hover:text-slate-300 border border-transparent'
+                }`}
+              >
+                {s}x
+              </button>
+            ))}
+          </div>
+
+          <div className="w-px h-4 bg-[var(--border-subtle)]" />
+
+          {/* Prev */}
+          <button
+            type="button"
+            onClick={onStepBack}
+            disabled={currentGlobalPacketIndex <= 0}
+            title="Previous packet"
+            className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
+          >
+            <SkipBack className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Prev</span>
+          </button>
+
+          {/* Play / Pause */}
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            title={isPlaying ? 'Pause simulation' : 'Play simulation'}
+            className={`h-7 px-3 rounded-md border text-[11px] font-mono font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+              isPlaying
+                ? 'bg-amber-400/15 border-amber-400/40 text-amber-300 hover:bg-amber-400/20'
+                : 'bg-sky-500/20 border-sky-400/50 text-sky-300 hover:bg-sky-500/30'
+            }`}
+          >
+            {isPlaying ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                <span>Pause</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5" />
+                <span>Play</span>
+              </>
+            )}
+          </button>
+
+          {/* Step Forward */}
+          <button
+            type="button"
+            onClick={onStepForward}
+            disabled={currentGlobalPacketIndex >= totalPackets - 1}
+            title="Step forward one packet"
+            className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
+          >
+            <span className="hidden md:inline">Step</span>
+            <StepForward className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Reset */}
+          <button
+            type="button"
+            onClick={onReset}
+            title="Reset simulation"
+            className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Reset</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Wireshark-Style Packet Table */}
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto overflow-x-auto bg-[var(--bg-canvas)]/70"
+      >
+        <table className="w-full text-left border-collapse font-mono text-[11px]">
+          <thead className="sticky top-0 z-10 bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] text-[10px] uppercase tracking-wider text-slate-500">
+            <tr>
+              <th className="py-1.5 pl-3.5 pr-2 w-12 font-medium">No.</th>
+              <th className="py-1.5 px-2 w-20 font-medium">Time</th>
+              <th className="py-1.5 px-2 w-32 font-medium">Source</th>
+              <th className="py-1.5 px-2 w-32 font-medium">Destination</th>
+              <th className="py-1.5 px-2 w-24 font-medium">Protocol</th>
+              <th className="py-1.5 px-2 font-medium">Info</th>
+              <th className="py-1.5 pl-2 pr-3.5 w-20 text-right font-medium">
+                Size
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border-subtle)]/50">
+            {packetLog.map((entry) => {
+              const { packet } = entry;
+              const isActive = entry.index === currentGlobalPacketIndex;
+              const accent = PROTOCOL_ACCENTS[packet.protocol];
+              const src = nodeLabelMap.get(packet.from);
+              const dst = nodeLabelMap.get(packet.to);
+
+              return (
+                <tr
+                  key={packet.id}
+                  onClick={() => onJumpToPacket(entry.index)}
+                  className={`cursor-pointer transition-colors ${
+                    isActive
+                      ? 'bg-[var(--bg-elevated)] text-slate-100'
+                      : 'text-slate-400 hover:bg-[var(--bg-elevated)]/45 hover:text-slate-200'
+                  }`}
+                  style={
+                    isActive
+                      ? { boxShadow: `inset 2px 0 0 ${accent.color}` }
+                      : undefined
+                  }
+                >
+                  <td className="py-1.5 pl-3.5 pr-2 text-slate-500">
+                    {String(entry.index + 1).padStart(2, '0')}
+                  </td>
+                  <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap">
+                    {(packet.timeOffsetMs / 1000).toFixed(3)}s
+                  </td>
+                  <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
+                    <span className="text-slate-200">
+                      {src?.label ?? packet.from}
+                    </span>
+                  </td>
+                  <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
+                    <span className="text-slate-200">
+                      {dst?.label ?? packet.to}
+                    </span>
+                  </td>
+                  <td className="py-1.5 px-2 whitespace-nowrap">
+                    <span
+                      className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${accent.bgClass} ${accent.textClass} ${accent.borderClass}`}
+                    >
+                      {packet.protocol}
+                    </span>
+                  </td>
+                  <td className="py-1.5 px-2 truncate max-w-[360px]">
+                    {packet.info}
+                  </td>
+                  <td className="py-1.5 pl-2 pr-3.5 text-right text-slate-400 whitespace-nowrap">
+                    {packet.sizeBytes} B
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

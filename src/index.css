@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --bg-canvas: #090B10;
+  --bg-panel: #11151E;
+  --bg-elevated: #181E2B;
+  --border-subtle: #232B3E;
+  --border-strong: #2E3952;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  --accent-dns: #38BDF8;
+  --accent-tcp: #34D399;
+  --accent-tls: #A78BFA;
+  --accent-http: #FBBF24;
+  --accent-response: #F472B6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* Telemetry canvas subtle grid */
+.telemetry-grid {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.06), transparent 55%),
+    linear-gradient(to right, rgba(35, 43, 62, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(35, 43, 62, 0.35) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+
+/* Animated SVG dashed link flow */
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-dash-flow {
+  animation: dash-flow 1.4s linear infinite;
+}
+
+/* Subtle telemetry scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #232B3E;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #33415E;
+}
