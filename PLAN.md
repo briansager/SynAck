@@ -62,3 +62,18 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 - Add a 3-mode CSS variable theme switcher (`DARK` Telemetry Dark, `NIGHT` Midnight OLED, `DAY` Blueprint Day) persisted in `localStorage` via `data-theme` on `<html>` with a Top Bar cycle button.
 - Replace simple node glyphs with custom **isometric SVG hardware illustrations** (`src/components/DeviceIcons.tsx`: Workstation/Laptop, Mobile Phone, Dual-Antenna Router, Stacked DNS Tower, Multi-Blade Server Rack, and Backbone Mesh) across Network Topology and Sequence Diagram lifelines.
 - Upgrade `src/audio/telemetrySynth.ts` to a studio-grade 2-oscillator detuned sine/triangle pluck synth with low-pass filter envelope, stereo panning, musical pentatonic pitch mapping, master soft-limiter, tactile UI clicks, damped thud + filtered static drop fault sound, and a 3-note Race Mode victory chord.
+
+### Milestone 8: Cinematic Camera, Dual Parallel Lanes & Dual-Host Deployment
+- Add **Progressive Discovery** and a Framer Motion **Cinematic Auto-Camera** (`CINEMATIC` | `FULL MAP`) with safe-zone vertical/horizontal centering and varied 2D spatial layouts.
+- Upgrade cables to **Dual Parallel Directional Dashed Lanes** (`±8px` offset quadratic Bézier paths with crisp SVG `<marker>` arrowheads) lighting up only the active Outgoing or Incoming lane.
+- Make deployment dual-host ready for **Vercel** (`https://syn-ack.vercel.app/`) and **GitHub Pages** (`https://briansager.github.io/SynAck/`) via environment-aware `vite.config.ts` and `vercel.json`.
+
+### Milestone 9: Modular Protocol Architecture & Core Networking Pack (+9 Protocols)
+- Refactor `src/data/protocols.ts` into modular category files (`src/data/protocols/types.ts`, `core.ts`, `application.ts`, `security.ts`, `index.ts`) with a thin backward-compatible re-export.
+- Add 9 Core Networking protocols (**UDP**, **IP**, **IPv6**, **BGP**, **DHCP**, **ICMP**, **IGMP**, **Ethernet**, **PPPoE**) bringing the library to 17 protocols, with live category counts in the Left Sidebar.
+
+### Milestones 10–13: Full 39-Protocol Expansion & 22-Language i18n (Roadmap)
+- **Milestone 10:** Application & Web Pack (+8 protocols: HTTP/2, gRPC, GraphQL, FTP/SFTP, SMTP, IMAP, MQTT, NTP).
+- **Milestone 11:** Security, VPN & Auth Pack (+7 protocols: WireGuard, IPsec, OpenVPN, OAuth 2.0/OIDC, Kerberos, mTLS, DNSSEC).
+- **Milestone 12:** Wireless, Cellular & Datacenter Pack (+7 protocols: Wi-Fi 6/WPA3, Bluetooth BLE, 5G NR, VXLAN, MPLS, SIP/VoIP, Modbus/CAN) reaching 39 total protocols.
+- **Milestone 13:** 22-language internationalization (i18n) with instant locale switching and RTL support.

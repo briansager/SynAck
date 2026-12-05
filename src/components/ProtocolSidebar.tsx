@@ -69,22 +69,32 @@ export function ProtocolSidebar({
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Category Filter Tabs with Live Counts */}
         <div className="grid grid-cols-4 gap-1 bg-[var(--bg-canvas)] p-0.5 rounded-md border border-[var(--border-subtle)]">
           {FILTER_TABS.map((tab) => {
             const active = activeFilter === tab;
+            const count =
+              tab === 'ALL'
+                ? PROTOCOLS.length
+                : PROTOCOLS.filter((p) => p.category === tab).length;
+            const label =
+              tab === 'APPLICATION' ? 'APP' : tab === 'SECURITY' ? 'SEC' : tab;
+
             return (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setActiveFilter(tab)}
-                className={`py-1 px-1 rounded text-[10px] font-mono tracking-tight transition-colors cursor-pointer truncate ${
+                className={`py-1 px-1 rounded text-[9.5px] font-mono tracking-tight transition-colors cursor-pointer flex items-center justify-center gap-1 ${
                   active
                     ? 'bg-[var(--bg-elevated)] text-slate-100 border border-[var(--border-strong)] font-medium'
                     : 'text-slate-500 hover:text-slate-300 border border-transparent'
                 }`}
               >
-                {tab === 'APPLICATION' ? 'APP' : tab === 'SECURITY' ? 'SEC' : tab}
+                <span>{label}</span>
+                <span className={active ? 'text-sky-400' : 'text-slate-600'}>
+                  {count}
+                </span>
               </button>
             );
           })}
