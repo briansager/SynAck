@@ -4,8 +4,11 @@ import {
   FileText,
   HelpCircle,
   Layers,
+  Moon,
   Search,
   Share2,
+  Sparkles,
+  Sun,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -15,11 +18,15 @@ import {
   type ProtocolDefinition,
 } from '../data/protocols';
 
+export type AppTheme = 'dark' | 'night' | 'light';
+
 interface TopBarProps {
   protocol: ProtocolDefinition;
   audioEnabled: boolean;
   showShortcuts: boolean;
   linkCopied: boolean;
+  theme: AppTheme;
+  onCycleTheme: () => void;
   onToggleAudio: () => void;
   onOpenSearch: () => void;
   onCopyLink: () => void;
@@ -33,6 +40,8 @@ export function TopBar({
   audioEnabled,
   showShortcuts,
   linkCopied,
+  theme,
+  onCycleTheme,
   onToggleAudio,
   onOpenSearch,
   onCopyLink,
@@ -157,6 +166,26 @@ export function TopBar({
               <span className="hidden md:inline">Share</span>
             </>
           )}
+        </button>
+
+        {/* 3-Mode Theme Switcher (DARK -> NIGHT -> DAY) */}
+        <button
+          type="button"
+          onClick={onCycleTheme}
+          title={`Theme: ${theme === 'light' ? 'Blueprint Day' : theme === 'night' ? 'Midnight OLED' : 'Telemetry Dark'} (click to cycle)`}
+          aria-label="Cycle color theme"
+          className="h-8 px-2 sm:px-2.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1.5 text-[11px] font-mono cursor-pointer"
+        >
+          {theme === 'light' ? (
+            <Sun className="w-3.5 h-3.5 text-amber-500" />
+          ) : theme === 'night' ? (
+            <Sparkles className="w-3.5 h-3.5 text-violet-400" />
+          ) : (
+            <Moon className="w-3.5 h-3.5 text-sky-400" />
+          )}
+          <span className="hidden lg:inline">
+            {theme === 'light' ? 'DAY' : theme === 'night' ? 'NIGHT' : 'DARK'}
+          </span>
         </button>
 
         {/* Audio Mute Toggle */}

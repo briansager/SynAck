@@ -5,6 +5,7 @@ import {
   type ProtocolDefinition,
 } from '../data/protocols';
 import type { FlatPacketEntry } from '../hooks/useSimulation';
+import { DeviceIconBadge } from './DeviceIcons';
 
 interface SequenceDiagramProps {
   protocol: ProtocolDefinition;
@@ -56,21 +57,41 @@ export function SequenceDiagram({
           className="grid gap-2"
           style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
         >
-          {orderedNodes.map((node) => (
-            <div
-              key={node.id}
-              className="flex flex-col items-center text-center"
-            >
-              <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-subtle)] w-full max-w-[148px]">
-                <div className="text-[11px] font-semibold text-slate-100 truncate">
-                  {node.label}
-                </div>
-                <div className="text-[9.5px] font-mono text-slate-400 truncate mt-0.5">
-                  {node.ip}
+          {orderedNodes.map((node) => {
+            const deviceKind =
+              node.icon === 'client' &&
+              (protocol.id === 'quic' ||
+                node.label.toLowerCase().includes('mobile') ||
+                (protocol.id === 'webrtc' && node.id === 'peerB'))
+                ? 'mobile'
+                : node.icon;
+
+            return (
+              <div
+                key={node.id}
+                className="flex flex-col items-center text-center"
+              >
+                <div className="px-2 py-1.5 rounded-lg bg-[var(--bg-panel)] border border-[var(--border-subtle)] w-full max-w-[152px] flex items-center gap-2 text-left">
+                  <div className="w-7 h-7 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                    <DeviceIconBadge
+                      type={deviceKind}
+                      color={PROTOCOL_ACCENTS[protocol.accent].cssVar}
+                      active
+                      className="w-5 h-5"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-semibold text-slate-100 truncate">
+                      {node.label}
+                    </div>
+                    <div className="text-[9px] font-mono text-slate-400 truncate">
+                      {node.ip}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -145,9 +166,9 @@ export function SequenceDiagram({
                   <div
                     className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border transition-transform group-hover:scale-105 flex items-center gap-1.5"
                     style={{
-                      backgroundColor: '#0D121C',
-                      borderColor: accent.color,
-                      color: isDropEvent ? '#FCA5A5' : '#F8FAFC',
+                      backgroundColor: 'var(--svg-pill-bg)',
+                      borderColor: accent.cssVar,
+                      color: isDropEvent ? 'var(--accent-error)' : 'var(--svg-text-primary)',
                       boxShadow: isActive ? accent.glow : 'none',
                     }}
                   >

@@ -242,22 +242,22 @@ export function RaceView({
     const lastIdxA = stateA.arrived.length - 1;
     if (lastIdxA > firedARef.current && stateA.active) {
       firedARef.current = lastIdxA;
-      telemetrySynth.playTone(stateA.active.packet.protocol, 0.045);
+      telemetrySynth.playTone(stateA.active.packet.protocol, 0.05, -0.38);
     }
 
     const lastIdxB = stateB.arrived.length - 1;
     if (lastIdxB > firedBRef.current && stateB.active) {
       firedBRef.current = lastIdxB;
-      telemetrySynth.playTone(stateB.active.packet.protocol, 0.045);
+      telemetrySynth.playTone(stateB.active.packet.protocol, 0.05, 0.38);
     }
 
     if (stateA.isDroppingNow && !dropChimedARef.current) {
       dropChimedARef.current = true;
-      telemetrySynth.playTone('ERROR', 0.055);
+      telemetrySynth.playTone('ERROR', 0.055, -0.38);
     }
     if (stateB.isDroppingNow && !dropChimedBRef.current) {
       dropChimedBRef.current = true;
-      telemetrySynth.playTone('ERROR', 0.055);
+      telemetrySynth.playTone('ERROR', 0.055, 0.38);
     }
 
     if ((stateA.isFinished || stateB.isFinished) && !winnerChimedRef.current) {

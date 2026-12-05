@@ -209,6 +209,17 @@ export function useSimulation(
     return result;
   }, [flatPackets, currentGlobalPacketIndex, droppedPacketIndices, dropPhase]);
 
+  const getPacketPan = useCallback(
+    (fromNodeId: string): number => {
+      const firstId = protocol.nodes[0]?.id;
+      const lastId = protocol.nodes[protocol.nodes.length - 1]?.id;
+      if (fromNodeId === firstId) return -0.35;
+      if (fromNodeId === lastId) return 0.35;
+      return 0;
+    },
+    [protocol.nodes]
+  );
+
   const triggerPacketArrival = useCallback(
     (globalIdx: number, modeOverride?: FaultMode) => {
       clearRetransmitTimer();
@@ -216,26 +227,27 @@ export function useSimulation(
       if (!target) return;
 
       const activeMode = modeOverride ?? faultMode;
+      const pan = getPacketPan(target.packet.from);
 
       if (activeMode === 'drop') {
         setDropPhase('dropped');
         setDroppedPacketIndices((prev) =>
           prev.includes(globalIdx) ? prev : [...prev, globalIdx]
         );
-        telemetrySynth.playTone('ERROR');
+        telemetrySynth.playTone('ERROR', 0.065, 0);
 
         const retryDelay = Math.round(1150 / speed);
         retransmitTimerRef.current = window.setTimeout(() => {
           setDropPhase('retransmitting');
-          telemetrySynth.playTone(target.packet.protocol);
+          telemetrySynth.playTone(target.packet.protocol, 0.065, pan);
           retransmitTimerRef.current = null;
         }, retryDelay);
       } else {
         setDropPhase('idle');
-        telemetrySynth.playTone(target.packet.protocol);
+        telemetrySynth.playTone(target.packet.protocol, 0.065, pan);
       }
     },
-    [clearRetransmitTimer, flatPackets, faultMode, speed]
+    [clearRetransmitTimer, flatPackets, faultMode, speed, getPacketPan]
   );
 
   const getFirstActivePosition = useCallback((proto: ProtocolDefinition) => {
@@ -308,6 +320,7 @@ export function useSimulation(
       clearRetransmitTimer();
       setFaultModeState(mode);
       setDropPhase('idle');
+      telemetrySynth.playUiClick();
     },
     [clearRetransmitTimer]
   );
@@ -355,6 +368,7 @@ export function useSimulation(
     setCurrentPacketIndex(firstPos.packetIndex);
     setDropPhase('idle');
     setDroppedPacketIndices([]);
+    telemetrySynth.playUiClick();
   }, [clearRetransmitTimer, getFirstActivePosition, protocol]);
 
   const jumpToStep = useCallback(

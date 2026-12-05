@@ -57,3 +57,8 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 ### Milestone 6: Shareable Telemetry (URL Deep-Linking & Capture Export)
 - Sync active protocol (`p`), stage view (`v`), fault mode (`f`), DNS cache (`dns`), TLS resumption (`tls`), and HTTP method/status (`m`/`st`) to `window.location.hash` via `window.history.replaceState` with safe initial hydration (`src/utils/urlState.ts`) and a Top Bar **Share / Copy Link** button.
 - Add `.JSON` (`synack-<protocol>-capture.json` with full L2–L7 headers) and `.TXT` (Wireshark/tcpdump-style aligned `synack-<protocol>-trace.txt`) packet capture exports in `PacketFlowPanel.tsx`.
+
+### Milestone 7: UI Polish — Theme Switcher, Isometric Device Icons & Studio Web Audio
+- Add a 3-mode CSS variable theme switcher (`DARK` Telemetry Dark, `NIGHT` Midnight OLED, `DAY` Blueprint Day) persisted in `localStorage` via `data-theme` on `<html>` with a Top Bar cycle button.
+- Replace simple node glyphs with custom **isometric SVG hardware illustrations** (`src/components/DeviceIcons.tsx`: Workstation/Laptop, Mobile Phone, Dual-Antenna Router, Stacked DNS Tower, Multi-Blade Server Rack, and Backbone Mesh) across Network Topology and Sequence Diagram lifelines.
+- Upgrade `src/audio/telemetrySynth.ts` to a studio-grade 2-oscillator detuned sine/triangle pluck synth with low-pass filter envelope, stereo panning, musical pentatonic pitch mapping, master soft-limiter, tactile UI clicks, damped thud + filtered static drop fault sound, and a 3-note Race Mode victory chord.

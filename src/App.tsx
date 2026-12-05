@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { GitCommitHorizontal, Keyboard, Network, Trophy, X } from 'lucide-react';
-import { TopBar } from './components/TopBar';
+import { TopBar, type AppTheme } from './components/TopBar';
 import { ProtocolSidebar } from './components/ProtocolSidebar';
 import { NetworkTopology } from './components/NetworkTopology';
 import { SequenceDiagram } from './components/SequenceDiagram';
@@ -27,6 +27,19 @@ import {
   syncUrlHash,
   type StageViewMode,
 } from './utils/urlState';
+import { telemetrySynth } from './audio/telemetrySynth';
+
+const THEME_STORAGE_KEY = 'synack-theme';
+const THEME_CYCLE: AppTheme[] = ['dark', 'night', 'light'];
+
+function getInitialTheme(): AppTheme {
+  if (typeof window === 'undefined') return 'dark';
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  if (stored === 'dark' || stored === 'night' || stored === 'light') {
+    return stored;
+  }
+  return 'dark';
+}
 
 const SHORTCUTS = [
   { keys: 'Space', desc: 'Play / Pause simulation' },
@@ -55,7 +68,26 @@ export default function App() {
   const [mobileProtocolsOpen, setMobileProtocolsOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [theme, setTheme] = useState<AppTheme>(() => getInitialTheme());
   const copyTimerRef = useRef<number | null>(null);
+
+  // Apply theme to <html> and persist in localStorage
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [theme]);
+
+  const handleCycleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const idx = THEME_CYCLE.indexOf(prev);
+      return THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
+    });
+    telemetrySynth.playUiClick();
+  }, []);
 
   // Sync active telemetry state to URL hash cleanly
   useEffect(() => {
@@ -187,6 +219,8 @@ export default function App() {
         audioEnabled={sim.audioEnabled}
         showShortcuts={showShortcuts}
         linkCopied={linkCopied}
+        theme={theme}
+        onCycleTheme={handleCycleTheme}
         onToggleAudio={sim.toggleAudio}
         onOpenSearch={() => setIsPaletteOpen(true)}
         onCopyLink={handleCopyLink}

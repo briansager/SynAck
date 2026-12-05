@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   PROTOCOL_ACCENTS,
-  type NodeIconType,
   type PacketDefinition,
   type ProtocolDefinition,
   type TopologyNode,
@@ -12,6 +11,10 @@ import type {
   FaultMode,
   PlaybackSpeed,
 } from '../hooks/useSimulation';
+import {
+  IsometricHardwareGlyph,
+  type IsometricDeviceKind,
+} from './DeviceIcons';
 
 interface NetworkTopologyProps {
   protocol: ProtocolDefinition;
@@ -25,68 +28,22 @@ interface NetworkTopologyProps {
 
 const VIEW_WIDTH = 920;
 const VIEW_HEIGHT = 420;
-const CARD_W = 136;
-const CARD_H = 74;
+const CARD_W = 144;
+const CARD_H = 78;
 
-function HardwareIcon({
-  type,
-  color,
-}: {
-  type: NodeIconType;
-  color: string;
-}) {
-  switch (type) {
-    case 'client':
-      return (
-        <g stroke={color} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="-11" y="-9" width="22" height="14" rx="2" />
-          <path d="M-14 8 L14 8" />
-          <path d="M-4 5 L4 5" />
-          <path d="M-6 -4 L-3 -1 L-6 2" strokeWidth="1.3" />
-          <line x1="-1" y1="2" x2="4" y2="2" strokeWidth="1.3" />
-        </g>
-      );
-    case 'router':
-      return (
-        <g stroke={color} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="-12" y="-2" width="24" height="10" rx="2" />
-          <line x1="-7" y1="-2" x2="-9" y2="-10" />
-          <line x1="7" y1="-2" x2="9" y2="-10" />
-          <circle cx="-7" cy="3" r="1" fill={color} />
-          <circle cx="-3" cy="3" r="1" fill={color} />
-          <line x1="3" y1="3" x2="8" y2="3" />
-        </g>
-      );
-    case 'internet':
-      return (
-        <g stroke={color} strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="0" cy="0" r="10.5" />
-          <ellipse cx="0" cy="0" rx="4.8" ry="10.5" />
-          <line x1="-10.5" y1="0" x2="10.5" y2="0" />
-          <path d="M-8.5 -5.5 Q0 -3.5 8.5 -5.5" />
-          <path d="M-8.5 5.5 Q0 3.5 8.5 5.5" />
-        </g>
-      );
-    case 'dns':
-      return (
-        <g stroke={color} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <ellipse cx="0" cy="-7" rx="10" ry="3.5" />
-          <path d="M-10 -7 V0 C-10 2 -5.5 3.5 0 3.5 C5.5 3.5 10 2 10 0 V-7" />
-          <path d="M-10 0 V7 C-10 9 -5.5 10.5 0 10.5 C5.5 10.5 10 9 10 7 V0" />
-        </g>
-      );
-    case 'server':
-      return (
-        <g stroke={color} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="-11" y="-10" width="22" height="8.5" rx="1.5" />
-          <rect x="-11" y="1.5" width="22" height="8.5" rx="1.5" />
-          <circle cx="-7" cy="-5.7" r="1" fill={color} />
-          <circle cx="-7" cy="5.7" r="1" fill={color} />
-          <line x1="-2" y1="-5.7" x2="7" y2="-5.7" />
-          <line x1="-2" y1="5.7" x2="7" y2="5.7" />
-        </g>
-      );
+function resolveIsometricKind(
+  protocolId: string,
+  node: TopologyNode
+): IsometricDeviceKind {
+  if (
+    node.icon === 'client' &&
+    (protocolId === 'quic' ||
+      node.label.toLowerCase().includes('mobile') ||
+      (protocolId === 'webrtc' && node.id === 'peerB'))
+  ) {
+    return 'mobile';
   }
+  return node.icon;
 }
 
 export function NetworkTopology({
@@ -135,7 +92,6 @@ export function NetworkTopology({
     ? PROTOCOL_ACCENTS[activePacket.protocol]
     : PROTOCOL_ACCENTS[protocol.accent];
 
-  // Keyframes + midpoint for latency/drop badges
   const travelData = useMemo(() => {
     if (activeRoute.length < 2) return null;
     const pts = activeRoute
@@ -151,7 +107,6 @@ export function NetworkTopology({
       dists.push(totalDist);
     }
 
-    // Find exact geometric midpoint along the polyline
     const halfDist = totalDist / 2;
     let midX = (pts[0].cx + pts[pts.length - 1].cx) / 2;
     let midY = (pts[0].cy + pts[pts.length - 1].cy) / 2;
@@ -172,7 +127,6 @@ export function NetworkTopology({
 
     const fullTimes = dists.map((d) => (totalDist > 0 ? d / totalDist : 0));
 
-    // Half-path times for DROP animation
     const halfDists: number[] = [0];
     let halfTotal = 0;
     for (let i = 1; i < halfPts.length; i++) {
@@ -206,8 +160,7 @@ export function NetworkTopology({
     ? `RETX: ${activePacket.label}`
     : activePacket?.label ?? '';
 
-  const pillWidth = Math.max(104, displayLabel.length * 7.6 + 32);
-
+  const pillWidth = Math.max(106, displayLabel.length * 7.6 + 32);
   const latencyMultiplier = faultMode === 'latency' ? 2.25 : 1;
   const animDuration = isDropped
     ? Math.max(0.45, 0.72 / speed)
@@ -233,7 +186,7 @@ export function NetworkTopology({
             </feMerge>
           </filter>
           <filter id="node-glow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="6" result="blur" />
+            <feGaussianBlur stdDeviation="5" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -251,10 +204,10 @@ export function NetworkTopology({
             const isLinkActive = activeEdgeSet.has(`${link.from}->${link.to}`);
             const linkColor =
               isLinkActive && faultMode === 'latency'
-                ? '#FBBF24'
+                ? 'var(--accent-http)'
                 : isLinkActive
-                ? activeAccent.color
-                : '#2B364E';
+                ? activeAccent.cssVar
+                : 'var(--svg-dash-idle)';
 
             return (
               <g key={`${link.from}-${link.to}`}>
@@ -263,7 +216,8 @@ export function NetworkTopology({
                   y1={p1.cy}
                   x2={p2.cx}
                   y2={p2.cy}
-                  stroke={isLinkActive ? `${linkColor}33` : '#1A2233'}
+                  stroke={isLinkActive ? activeAccent.color : 'var(--svg-track-idle)'}
+                  strokeOpacity={isLinkActive ? 0.22 : 1}
                   strokeWidth={isLinkActive ? 5 : 2}
                   strokeLinecap="round"
                 />
@@ -291,16 +245,16 @@ export function NetworkTopology({
               width="116"
               height="22"
               rx="6"
-              fill="#271B09"
-              stroke="#FBBF24"
-              strokeWidth="1.2"
+              fill="var(--svg-pill-bg)"
+              stroke="var(--accent-http)"
+              strokeWidth="1.3"
               filter="url(#packet-glow)"
             />
             <text
               x="0"
               y="3.5"
               textAnchor="middle"
-              fill="#FDE68A"
+              fill="var(--accent-http)"
               fontSize="9.5"
               fontFamily="var(--font-mono)"
               fontWeight="700"
@@ -310,7 +264,7 @@ export function NetworkTopology({
           </g>
         )}
 
-        {/* Hardware Nodes */}
+        {/* Isometric Hardware Nodes */}
         <g>
           {protocol.nodes.map((node) => {
             const pos = nodePositions.get(node.id);
@@ -324,6 +278,7 @@ export function NetworkTopology({
 
             const x = pos.cx - CARD_W / 2;
             const y = pos.cy - CARD_H / 2;
+            const deviceKind = resolveIsometricKind(protocol.id, node);
 
             return (
               <g key={node.id} transform={`translate(${x}, ${y})`}>
@@ -335,7 +290,7 @@ export function NetworkTopology({
                     height={CARD_H + 6}
                     rx="13"
                     fill="none"
-                    stroke={activeAccent.color}
+                    stroke={activeAccent.cssVar}
                     strokeOpacity="0.35"
                     strokeWidth="2"
                     filter="url(#node-glow)"
@@ -346,84 +301,84 @@ export function NetworkTopology({
                   width={CARD_W}
                   height={CARD_H}
                   rx="10"
-                  fill={isEndpoint ? '#161D2C' : '#11151E'}
+                  fill={isEndpoint ? 'var(--svg-card-active-bg)' : 'var(--svg-card-bg)'}
                   stroke={
                     isEndpoint
-                      ? activeAccent.color
+                      ? activeAccent.cssVar
                       : isTransit
-                      ? `${activeAccent.color}77`
-                      : '#232B3E'
+                      ? activeAccent.cssVar
+                      : 'var(--border-subtle)'
                   }
-                  strokeWidth={isEndpoint ? 1.5 : 1}
+                  strokeOpacity={isTransit && !isEndpoint ? 0.55 : 1}
+                  strokeWidth={isEndpoint ? 1.6 : 1}
                 />
 
-                <line
-                  x1="10"
-                  y1="1"
-                  x2={CARD_W - 10}
-                  y2="1"
-                  stroke={isHighlighted ? `${activeAccent.color}55` : '#2B354B'}
-                  strokeWidth="1"
-                />
-
+                {/* Status LED */}
                 <circle
-                  cx={CARD_W - 12}
-                  cy="12"
+                  cx={CARD_W - 11}
+                  cy="11"
                   r="3"
                   fill={
                     isEndpoint
-                      ? activeAccent.color
+                      ? activeAccent.cssVar
                       : isTransit
-                      ? '#34D399'
-                      : '#334155'
+                      ? 'var(--accent-tcp)'
+                      : 'var(--svg-dash-idle)'
                   }
+                  className={isEndpoint ? 'animate-led-pulse' : undefined}
                 />
 
                 {(isSource || isDest) && (
-                  <g transform={`translate(${CARD_W - 44}, 6)`}>
+                  <g transform={`translate(${CARD_W - 43}, 5)`}>
                     <rect
                       width="26"
                       height="13"
                       rx="3"
-                      fill={`${activeAccent.color}22`}
-                      stroke={`${activeAccent.color}66`}
+                      fill={activeAccent.color}
+                      fillOpacity="0.16"
+                      stroke={activeAccent.cssVar}
+                      strokeOpacity="0.55"
                       strokeWidth="0.75"
                     />
                     <text
                       x="13"
                       y="9.5"
                       textAnchor="middle"
-                      fill={activeAccent.color}
+                      fill={activeAccent.cssVar}
                       fontSize="7.5"
                       fontFamily="var(--font-mono)"
-                      fontWeight="600"
+                      fontWeight="700"
                     >
                       {isSource ? 'SRC' : 'DST'}
                     </text>
                   </g>
                 )}
 
-                <g transform="translate(26, 31)">
+                {/* Isometric Hardware Icon Bay */}
+                <g transform="translate(28, 32)">
                   <rect
-                    x="-17"
-                    y="-17"
-                    width="34"
-                    height="34"
-                    rx="7"
-                    fill="#090B10"
-                    stroke={isEndpoint ? `${activeAccent.color}55` : '#232B3E'}
+                    x="-20"
+                    y="-20"
+                    width="40"
+                    height="40"
+                    rx="8"
+                    fill="var(--svg-bay-bg)"
+                    stroke={isEndpoint ? activeAccent.cssVar : 'var(--border-subtle)'}
+                    strokeOpacity={isEndpoint ? 0.5 : 1}
                     strokeWidth="1"
                   />
-                  <HardwareIcon
-                    type={node.icon}
-                    color={isHighlighted ? activeAccent.color : '#94A3B8'}
+                  <IsometricHardwareGlyph
+                    type={deviceKind}
+                    color={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
+                    active={isHighlighted}
                   />
                 </g>
 
+                {/* Node Label */}
                 <text
-                  x="51"
-                  y="27"
-                  fill="#F1F5F9"
+                  x="55"
+                  y="28"
+                  fill="var(--svg-text-primary)"
                   fontSize="11.5"
                   fontWeight="600"
                   fontFamily="var(--font-sans)"
@@ -433,9 +388,9 @@ export function NetworkTopology({
 
                 {node.sublabel && (
                   <text
-                    x="51"
-                    y="41"
-                    fill="#64748B"
+                    x="55"
+                    y="42"
+                    fill="var(--svg-text-muted)"
                     fontSize="9"
                     fontFamily="var(--font-sans)"
                   >
@@ -443,21 +398,22 @@ export function NetworkTopology({
                   </text>
                 )}
 
+                {/* IP Readout Bar */}
                 <rect
                   x="8"
                   y={CARD_H - 21}
                   width={CARD_W - 16}
                   height="15"
                   rx="4"
-                  fill="#090B10"
-                  stroke="#1D2536"
+                  fill="var(--svg-bay-bg)"
+                  stroke="var(--border-subtle)"
                   strokeWidth="0.75"
                 />
                 <text
                   x={CARD_W / 2}
                   y={CARD_H - 10.5}
                   textAnchor="middle"
-                  fill={isHighlighted ? activeAccent.color : '#94A3B8'}
+                  fill={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
                   fontSize="9.5"
                   fontFamily="var(--font-mono)"
                   fontWeight="500"
@@ -499,44 +455,40 @@ export function NetworkTopology({
           >
             <title>Click to open Packet X-Ray Inspector</title>
 
-            {/* Glow Backdrop */}
             <rect
               x={-pillWidth / 2}
               y={-15}
               width={pillWidth}
               height={30}
               rx={15}
-              fill={activeAccent.color}
-              fillOpacity={isDropped ? '0.35' : '0.22'}
+              fill={activeAccent.cssVar}
+              fillOpacity={isDropped ? '0.3' : '0.18'}
               filter="url(#packet-glow)"
             />
 
-            {/* Crisp Pill */}
             <rect
               x={-pillWidth / 2}
               y={-13}
               width={pillWidth}
               height={26}
               rx={13}
-              fill={isDropped ? '#2A0F14' : '#0D121C'}
-              stroke={activeAccent.color}
+              fill={isDropped ? 'var(--svg-pill-drop-bg)' : 'var(--svg-pill-bg)'}
+              stroke={activeAccent.cssVar}
               strokeWidth="1.6"
             />
 
-            {/* Status Dot */}
             <circle
               cx={-pillWidth / 2 + 12}
               cy={0}
               r={3.2}
-              fill={activeAccent.color}
+              fill={activeAccent.cssVar}
             />
 
-            {/* Label */}
             <text
               x={6}
               y={3.5}
               textAnchor="middle"
-              fill={isDropped ? '#FCA5A5' : '#F8FAFC'}
+              fill={isDropped ? 'var(--accent-error)' : 'var(--svg-text-primary)'}
               fontSize="10.5"
               fontFamily="var(--font-mono)"
               fontWeight="600"
