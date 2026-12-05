@@ -1,4 +1,4 @@
-import { Activity, Search, VolumeX } from 'lucide-react';
+import { Activity, Search, Volume2, VolumeX } from 'lucide-react';
 import {
   OSI_LAYERS,
   PROTOCOL_ACCENTS,
@@ -7,9 +7,17 @@ import {
 
 interface TopBarProps {
   protocol: ProtocolDefinition;
+  audioEnabled: boolean;
+  onToggleAudio: () => void;
+  onOpenSearch: () => void;
 }
 
-export function TopBar({ protocol }: TopBarProps) {
+export function TopBar({
+  protocol,
+  audioEnabled,
+  onToggleAudio,
+  onOpenSearch,
+}: TopBarProps) {
   const accent = PROTOCOL_ACCENTS[protocol.accent];
 
   return (
@@ -29,7 +37,7 @@ export function TopBar({ protocol }: TopBarProps) {
               SynAck
             </span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-400">
-              v0.1
+              v0.2
             </span>
           </div>
           <p className="text-[10px] font-mono tracking-[0.16em] text-slate-500 uppercase">
@@ -70,15 +78,16 @@ export function TopBar({ protocol }: TopBarProps) {
         })}
       </div>
 
-      {/* Right Placeholder Triggers (Milestone 2) */}
+      {/* Right Interactive Triggers */}
       <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
-          title="Command Palette (Milestone 2)"
+          onClick={onOpenSearch}
+          title="Open Command Palette (Ctrl+K)"
           className="h-8 px-2.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-2 text-xs cursor-pointer"
         >
-          <Search className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline text-slate-500">Search</span>
+          <Search className="w-3.5 h-3.5 text-sky-400" />
+          <span className="hidden sm:inline text-slate-400">Search</span>
           <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-400">
             Ctrl+K
           </kbd>
@@ -86,11 +95,27 @@ export function TopBar({ protocol }: TopBarProps) {
 
         <button
           type="button"
-          title="Telemetry Audio Muted (Milestone 2)"
-          aria-label="Audio muted placeholder"
-          className="h-8 w-8 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors flex items-center justify-center cursor-pointer"
+          onClick={onToggleAudio}
+          title={
+            audioEnabled
+              ? 'Mute telemetry audio synth'
+              : 'Enable telemetry audio synth'
+          }
+          aria-label={audioEnabled ? 'Mute audio' : 'Unmute audio'}
+          className={`h-8 px-2.5 rounded-md border transition-all flex items-center gap-1.5 text-[11px] font-mono cursor-pointer ${
+            audioEnabled
+              ? 'bg-emerald-400/15 border-emerald-400/40 text-emerald-300'
+              : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200'
+          }`}
         >
-          <VolumeX className="w-4 h-4" />
+          {audioEnabled ? (
+            <Volume2 className="w-4 h-4" />
+          ) : (
+            <VolumeX className="w-4 h-4" />
+          )}
+          <span className="hidden md:inline">
+            {audioEnabled ? 'SFX ON' : 'MUTED'}
+          </span>
         </button>
       </div>
     </header>

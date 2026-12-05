@@ -1,6 +1,14 @@
 export type ProtocolCategory = 'CORE' | 'APPLICATION' | 'SECURITY';
 
-export type PacketProtocol = 'DNS' | 'TCP' | 'TLS' | 'HTTP' | 'RESPONSE';
+export type PacketProtocol =
+  | 'DNS'
+  | 'TCP'
+  | 'TLS'
+  | 'HTTP'
+  | 'RESPONSE'
+  | 'WS'
+  | 'QUIC'
+  | 'ERROR';
 
 export type NodeIconType =
   | 'client'
@@ -14,6 +22,7 @@ export interface TopologyNode {
   label: string;
   sublabel?: string;
   ip: string;
+  mac?: string;
   icon: NodeIconType;
   /** Normalized horizontal coordinate (0..1) */
   x: number;
@@ -24,6 +33,36 @@ export interface TopologyNode {
 export interface TopologyLink {
   from: string;
   to: string;
+}
+
+export interface PacketHeaders {
+  l2: {
+    srcMac: string;
+    dstMac: string;
+    etherType: string;
+  };
+  l3: {
+    version: 'IPv4';
+    srcIp: string;
+    dstIp: string;
+    ttl: number;
+    protocol: string;
+  };
+  l4: {
+    protocol: 'TCP' | 'UDP';
+    srcPort: number;
+    dstPort: number;
+    flags?: string;
+    seq?: number;
+    ack?: number;
+    window?: number;
+    length?: number;
+  };
+  l7: {
+    protocol: string;
+    summary: string;
+    fields: Record<string, string>;
+  };
 }
 
 export interface PacketDefinition {
@@ -37,6 +76,8 @@ export interface PacketDefinition {
   info: string;
   sizeBytes: number;
   timeOffsetMs: number;
+  headers: PacketHeaders;
+  payload: string;
 }
 
 export interface ProtocolStep {
@@ -111,6 +152,30 @@ export const PROTOCOL_ACCENTS: Record<
     borderClass: 'border-pink-400/40',
     glow: '0 0 18px rgba(244, 114, 182, 0.45)',
   },
+  WS: {
+    color: '#2DD4BF',
+    cssVar: 'var(--accent-ws)',
+    bgClass: 'bg-teal-400/15',
+    textClass: 'text-teal-300',
+    borderClass: 'border-teal-400/40',
+    glow: '0 0 18px rgba(45, 212, 191, 0.45)',
+  },
+  QUIC: {
+    color: '#FB923C',
+    cssVar: 'var(--accent-quic)',
+    bgClass: 'bg-orange-400/15',
+    textClass: 'text-orange-400',
+    borderClass: 'border-orange-400/40',
+    glow: '0 0 18px rgba(251, 146, 60, 0.45)',
+  },
+  ERROR: {
+    color: '#F87171',
+    cssVar: 'var(--accent-error)',
+    bgClass: 'bg-red-500/15',
+    textClass: 'text-red-400',
+    borderClass: 'border-red-400/50',
+    glow: '0 0 18px rgba(248, 113, 113, 0.5)',
+  },
 };
 
 export const OSI_LAYERS = [
@@ -123,7 +188,19 @@ export const OSI_LAYERS = [
   { layer: 7, name: 'Application', short: 'L7' },
 ] as const;
 
+const MAC = {
+  client: 'a4:83:e7:2c:91:0b',
+  router: '00:1b:44:11:3a:b7',
+  internet: '6c:99:89:40:1f:e2',
+  dns: '08:00:27:88:88:01',
+  server: '52:54:00:9b:4e:c1',
+  root: '00:50:56:a1:00:04',
+  tld: '00:50:56:b2:06:30',
+  auth: '00:50:56:c3:87:53',
+} as const;
+
 export const PROTOCOLS: ProtocolDefinition[] = [
+  // 1. HTTP
   {
     id: 'http',
     name: 'HTTP',
@@ -139,6 +216,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Client',
         sublabel: 'Browser',
         ip: '192.168.1.42',
+        mac: MAC.client,
         icon: 'client',
         x: 0.13,
         y: 0.56,
@@ -148,6 +226,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Router',
         sublabel: 'NAT Gateway',
         ip: '192.168.1.1',
+        mac: MAC.router,
         icon: 'router',
         x: 0.34,
         y: 0.56,
@@ -157,6 +236,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Internet',
         sublabel: 'ISP Backbone',
         ip: 'AS13335',
+        mac: MAC.internet,
         icon: 'internet',
         x: 0.57,
         y: 0.56,
@@ -166,6 +246,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'DNS Resolver',
         sublabel: 'Recursive',
         ip: '8.8.8.8',
+        mac: MAC.dns,
         icon: 'dns',
         x: 0.57,
         y: 0.2,
@@ -175,6 +256,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Web Server',
         sublabel: 'example.com',
         ip: '93.184.216.34',
+        mac: MAC.server,
         icon: 'server',
         x: 0.85,
         y: 0.56,
@@ -208,6 +290,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Local stub resolver dispatches query for example.com to gateway',
             sizeBytes: 64,
             timeOffsetMs: 0,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.router, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '192.168.1.1', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 54912, dstPort: 53, length: 36 },
+              l7: {
+                protocol: 'DNS Query',
+                summary: 'Standard query A example.com',
+                fields: { TX_ID: '0x4a2f', FLAGS: '0x0100 (RD=1)', QUESTION: 'example.com IN A' },
+              },
+            },
+            payload: 'DNS-QUERY tx=0x4a2f qname=example.com qtype=A qclass=IN rd=1',
           },
         ],
       },
@@ -233,6 +326,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Standard query 0x4a2f A example.com',
             sizeBytes: 72,
             timeOffsetMs: 6,
+            headers: {
+              l2: { srcMac: MAC.router, dstMac: MAC.dns, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '203.0.113.14', dstIp: '8.8.8.8', ttl: 63, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 54912, dstPort: 53, length: 44 },
+              l7: {
+                protocol: 'DNS Query',
+                summary: 'Recursive lookup for example.com',
+                fields: { TX_ID: '0x4a2f', QNAME: 'example.com', QTYPE: 'A (1)' },
+              },
+            },
+            payload: 'DNS-QUERY id=0x4a2f flags=0x0100 qdcount=1 qname=example.com.',
           },
           {
             id: 'http-p3',
@@ -244,6 +348,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Standard query response 0x4a2f A 93.184.216.34 TTL=3600',
             sizeBytes: 88,
             timeOffsetMs: 24,
+            headers: {
+              l2: { srcMac: MAC.dns, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '8.8.8.8', dstIp: '192.168.1.42', ttl: 57, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53, dstPort: 54912, length: 60 },
+              l7: {
+                protocol: 'DNS Response',
+                summary: 'A 93.184.216.34 (TTL 3600s)',
+                fields: { TX_ID: '0x4a2f', RCODE: 'NOERROR (0)', ANSWER: '93.184.216.34', TTL: '3600s' },
+              },
+            },
+            payload: 'DNS-RESP id=0x4a2f rcode=NOERROR ans=example.com. 3600 IN A 93.184.216.34',
           },
         ],
       },
@@ -269,6 +384,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '51422 → 80 [SYN] Seq=0 Win=65535 Len=0 MSS=1460',
             sizeBytes: 74,
             timeOffsetMs: 28,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '93.184.216.34', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 51422, dstPort: 80, flags: 'SYN', seq: 0, window: 65535 },
+              l7: {
+                protocol: 'TCP Control',
+                summary: 'Connection initiation (no L7 payload)',
+                fields: { MSS: '1460', SACK_PERM: 'true', WSCALE: '6 (x64)' },
+              },
+            },
+            payload: '[TCP SYN] sport=51422 dport=80 seq=0 mss=1460 sackOK wscale=6',
           },
           {
             id: 'http-p5',
@@ -280,6 +406,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '80 → 51422 [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0',
             sizeBytes: 74,
             timeOffsetMs: 60,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '93.184.216.34', dstIp: '192.168.1.42', ttl: 54, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 80, dstPort: 51422, flags: 'SYN, ACK', seq: 0, ack: 1, window: 65160 },
+              l7: {
+                protocol: 'TCP Control',
+                summary: 'Server acknowledges SYN and sends ISN',
+                fields: { MSS: '1460', SACK_PERM: 'true', WSCALE: '7 (x128)' },
+              },
+            },
+            payload: '[TCP SYN,ACK] sport=80 dport=51422 seq=0 ack=1 mss=1460 win=65160',
           },
           {
             id: 'http-p6',
@@ -291,6 +428,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '51422 → 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0',
             sizeBytes: 66,
             timeOffsetMs: 63,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '93.184.216.34', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 51422, dstPort: 80, flags: 'ACK', seq: 1, ack: 1, window: 65535 },
+              l7: {
+                protocol: 'TCP Control',
+                summary: '3-way handshake complete — ESTABLISHED',
+                fields: { STATE: 'ESTABLISHED', PAYLOAD_LEN: '0 bytes' },
+              },
+            },
+            payload: '[TCP ACK] sport=51422 dport=80 seq=1 ack=1 state=ESTABLISHED',
           },
         ],
       },
@@ -316,6 +464,21 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'GET / HTTP/1.1 (Host: example.com, User-Agent: SynAck)',
             sizeBytes: 412,
             timeOffsetMs: 66,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '93.184.216.34', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 51422, dstPort: 80, flags: 'PSH, ACK', seq: 1, ack: 1, window: 65535 },
+              l7: {
+                protocol: 'HTTP/1.1 Request',
+                summary: 'GET / HTTP/1.1',
+                fields: {
+                  Host: 'example.com',
+                  Accept: 'text/html,application/xhtml+xml',
+                  Connection: 'keep-alive',
+                },
+              },
+            },
+            payload: 'GET / HTTP/1.1\r\nHost: example.com\r\nUser-Agent: SynAck/1.0\r\nAccept: text/html\r\nConnection: keep-alive\r\n\r\n',
           },
           {
             id: 'http-p8',
@@ -327,6 +490,21 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'HTTP/1.1 200 OK (text/html, 1256 bytes)',
             sizeBytes: 1384,
             timeOffsetMs: 102,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '93.184.216.34', dstIp: '192.168.1.42', ttl: 54, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 80, dstPort: 51422, flags: 'PSH, ACK', seq: 1, ack: 413, window: 65160 },
+              l7: {
+                protocol: 'HTTP/1.1 Response',
+                summary: '200 OK — text/html',
+                fields: {
+                  Status: '200 OK',
+                  'Content-Type': 'text/html; charset=UTF-8',
+                  'Content-Length': '1256',
+                },
+              },
+            },
+            payload: 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1256\r\n\r\n<!doctype html><html><title>Example Domain</title><body><h1>Example</h1></body></html>',
           },
         ],
       },
@@ -352,11 +530,24 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '51422 → 80 [ACK] Seq=413 Ack=1385 Win=65535 (Transfer complete)',
             sizeBytes: 66,
             timeOffsetMs: 112,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '93.184.216.34', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 51422, dstPort: 80, flags: 'ACK', seq: 413, ack: 1385, window: 65535 },
+              l7: {
+                protocol: 'TCP Control',
+                summary: 'Payload acknowledged — DOM render triggered',
+                fields: { BYTES_ACKED: '1384', SOCKET: 'keep-alive' },
+              },
+            },
+            payload: '[TCP ACK] sport=51422 dport=80 seq=413 ack=1385 (DOMContentLoaded)',
           },
         ],
       },
     ],
   },
+
+  // 2. HTTPS (TLS 1.3)
   {
     id: 'https',
     name: 'HTTPS (TLS 1.3)',
@@ -372,6 +563,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Client',
         sublabel: 'Browser',
         ip: '192.168.1.42',
+        mac: MAC.client,
         icon: 'client',
         x: 0.13,
         y: 0.56,
@@ -381,6 +573,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Router',
         sublabel: 'NAT Gateway',
         ip: '192.168.1.1',
+        mac: MAC.router,
         icon: 'router',
         x: 0.34,
         y: 0.56,
@@ -390,6 +583,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Internet',
         sublabel: 'ISP Backbone',
         ip: 'AS13335',
+        mac: MAC.internet,
         icon: 'internet',
         x: 0.57,
         y: 0.56,
@@ -399,6 +593,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'DNS Resolver',
         sublabel: 'DoH / Recursive',
         ip: '1.1.1.1',
+        mac: MAC.dns,
         icon: 'dns',
         x: 0.57,
         y: 0.2,
@@ -408,6 +603,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Web Server',
         sublabel: 'secure.example.com',
         ip: '104.21.48.19',
+        mac: MAC.server,
         icon: 'server',
         x: 0.85,
         y: 0.56,
@@ -442,6 +638,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Standard query 0x9c11 A secure.example.com',
             sizeBytes: 79,
             timeOffsetMs: 0,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.dns, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '1.1.1.1', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 56102, dstPort: 53, length: 51 },
+              l7: {
+                protocol: 'DNS Query',
+                summary: 'A secure.example.com',
+                fields: { TX_ID: '0x9c11', QNAME: 'secure.example.com', QTYPE: 'A' },
+              },
+            },
+            payload: 'DNS-QUERY id=0x9c11 qname=secure.example.com. qtype=A rd=1',
           },
           {
             id: 'https-p2',
@@ -453,6 +660,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Standard query response 0x9c11 A 104.21.48.19 TTL=300',
             sizeBytes: 95,
             timeOffsetMs: 18,
+            headers: {
+              l2: { srcMac: MAC.dns, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '1.1.1.1', dstIp: '192.168.1.42', ttl: 58, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53, dstPort: 56102, length: 67 },
+              l7: {
+                protocol: 'DNS Response',
+                summary: 'A 104.21.48.19',
+                fields: { TX_ID: '0x9c11', ANSWER: '104.21.48.19', TTL: '300s' },
+              },
+            },
+            payload: 'DNS-RESP id=0x9c11 ans=secure.example.com. 300 IN A 104.21.48.19',
           },
         ],
       },
@@ -478,6 +696,13 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '58210 → 443 [SYN] Seq=0 Win=65535 Len=0 MSS=1460',
             sizeBytes: 74,
             timeOffsetMs: 22,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.21.48.19', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 58210, dstPort: 443, flags: 'SYN', seq: 0, window: 65535 },
+              l7: { protocol: 'TCP Control', summary: 'Open TLS transport socket on :443', fields: { MSS: '1460' } },
+            },
+            payload: '[TCP SYN] sport=58210 dport=443 seq=0 mss=1460',
           },
           {
             id: 'https-p4',
@@ -489,6 +714,13 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '443 → 58210 [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0',
             sizeBytes: 74,
             timeOffsetMs: 48,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '104.21.48.19', dstIp: '192.168.1.42', ttl: 56, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 443, dstPort: 58210, flags: 'SYN, ACK', seq: 0, ack: 1, window: 65160 },
+              l7: { protocol: 'TCP Control', summary: 'Server accepts TCP connection', fields: { MSS: '1460' } },
+            },
+            payload: '[TCP SYN,ACK] sport=443 dport=58210 seq=0 ack=1',
           },
           {
             id: 'https-p5',
@@ -500,6 +732,13 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: '58210 → 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0',
             sizeBytes: 66,
             timeOffsetMs: 50,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.21.48.19', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 58210, dstPort: 443, flags: 'ACK', seq: 1, ack: 1, window: 65535 },
+              l7: { protocol: 'TCP Control', summary: 'TCP Established — Ready for TLS 1.3', fields: { STATE: 'ESTABLISHED' } },
+            },
+            payload: '[TCP ACK] sport=58210 dport=443 seq=1 ack=1',
           },
         ],
       },
@@ -525,6 +764,22 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'TLSv1.3 ClientHello (SNI=secure.example.com, KeyShare=x25519)',
             sizeBytes: 517,
             timeOffsetMs: 54,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.21.48.19', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 58210, dstPort: 443, flags: 'PSH, ACK', seq: 1, ack: 1, window: 65535 },
+              l7: {
+                protocol: 'TLSv1.3 Handshake',
+                summary: 'ClientHello + X25519 Ephemeral Key Share',
+                fields: {
+                  SNI: 'secure.example.com',
+                  KEY_SHARE: 'x25519 (32 bytes)',
+                  CIPHERS: 'TLS_AES_256_GCM_SHA384',
+                  ALPN: 'h2, http/1.1',
+                },
+              },
+            },
+            payload: 'TLS1.3 ClientHello sni=secure.example.com group=x25519 pub=9f4a81c2e3b0... alpn=h2',
           },
           {
             id: 'https-p7',
@@ -536,6 +791,21 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'TLSv1.3 ServerHello, EncryptedExtensions, Certificate, Finished',
             sizeBytes: 2840,
             timeOffsetMs: 84,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '104.21.48.19', dstIp: '192.168.1.42', ttl: 56, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 443, dstPort: 58210, flags: 'PSH, ACK', seq: 1, ack: 518, window: 65160 },
+              l7: {
+                protocol: 'TLSv1.3 Handshake',
+                summary: 'ServerHello + X.509 Cert + Finished',
+                fields: {
+                  SELECTED_CIPHER: 'TLS_AES_256_GCM_SHA384',
+                  CERT_ISSUER: 'Let\'s Encrypt E5',
+                  VERIFY_SIG: 'ECDSA-P256-SHA256',
+                },
+              },
+            },
+            payload: 'TLS1.3 ServerHello key_share=x25519 [Encrypted: Ext, X.509 Cert, CertVerify, Finished]',
           },
           {
             id: 'https-p8',
@@ -547,6 +817,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'TLSv1.3 ChangeCipherSpec, Finished (Session keys verified)',
             sizeBytes: 98,
             timeOffsetMs: 89,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.21.48.19', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 58210, dstPort: 443, flags: 'PSH, ACK', seq: 518, ack: 2841, window: 65535 },
+              l7: {
+                protocol: 'TLSv1.3 Handshake',
+                summary: 'Client Finished MAC — Channel Encrypted',
+                fields: { HMAC: 'SHA-384 (48 bytes)', SESSION_STATE: 'AEAD_ACTIVE' },
+              },
+            },
+            payload: 'TLS1.3 Finished verify_data=4f8e1a90c7b2d10a... [AEAD Authenticated]',
           },
         ],
       },
@@ -572,6 +853,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'TLSv1.3 Application Data [Encrypted HTTP GET /]',
             sizeBytes: 468,
             timeOffsetMs: 92,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.21.48.19', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 58210, dstPort: 443, flags: 'PSH, ACK', seq: 616, ack: 2841, window: 65535 },
+              l7: {
+                protocol: 'TLS AppData (HTTP/2)',
+                summary: 'Encrypted GET /secure.example.com',
+                fields: { RECORD_TYPE: '0x17 (AppData)', CIPHER: 'AES-256-GCM', TAG_LEN: '16 bytes' },
+              },
+            },
+            payload: '17 03 03 01 b8 [AEAD CIPHERTEXT: GET / HTTP/2 Host: secure.example.com]',
           },
           {
             id: 'https-p10',
@@ -583,11 +875,24 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'TLSv1.3 Application Data [Encrypted HTTP 200 OK, 1.4 KB]',
             sizeBytes: 1492,
             timeOffsetMs: 122,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '104.21.48.19', dstIp: '192.168.1.42', ttl: 56, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 443, dstPort: 58210, flags: 'PSH, ACK', seq: 2841, ack: 1084, window: 65160 },
+              l7: {
+                protocol: 'TLS AppData (HTTP/2)',
+                summary: 'Encrypted 200 OK HTML Document',
+                fields: { RECORD_TYPE: '0x17 (AppData)', STATUS: '200 OK (decrypted)', BYTES: '1492 B' },
+              },
+            },
+            payload: '17 03 03 05 c4 [AEAD CIPHERTEXT: HTTP/2 200 OK Content-Type: text/html]',
           },
         ],
       },
     ],
   },
+
+  // 3. DNS
   {
     id: 'dns',
     name: 'DNS',
@@ -603,6 +908,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Client',
         sublabel: 'Stub Resolver',
         ip: '192.168.1.42',
+        mac: MAC.client,
         icon: 'client',
         x: 0.12,
         y: 0.54,
@@ -612,6 +918,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'DNS Resolver',
         sublabel: 'Recursive ISP',
         ip: '8.8.8.8',
+        mac: MAC.dns,
         icon: 'dns',
         x: 0.42,
         y: 0.54,
@@ -621,6 +928,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Root Server',
         sublabel: 'a.root-servers.net',
         ip: '198.41.0.4',
+        mac: MAC.root,
         icon: 'internet',
         x: 0.82,
         y: 0.2,
@@ -630,6 +938,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'TLD Server',
         sublabel: '.com Registry',
         ip: '192.5.6.30',
+        mac: MAC.tld,
         icon: 'router',
         x: 0.82,
         y: 0.54,
@@ -639,6 +948,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         label: 'Auth Server',
         sublabel: 'ns1.example.com',
         ip: '199.43.135.53',
+        mac: MAC.auth,
         icon: 'server',
         x: 0.82,
         y: 0.86,
@@ -672,6 +982,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Standard query 0x7b04 A api.example.com (RD=1 Recursion Desired)',
             sizeBytes: 75,
             timeOffsetMs: 0,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.dns, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '8.8.8.8', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53118, dstPort: 53, length: 47 },
+              l7: {
+                protocol: 'DNS Query',
+                summary: 'Recursive query for api.example.com',
+                fields: { TX_ID: '0x7b04', RD: '1 (Desired)', QNAME: 'api.example.com' },
+              },
+            },
+            payload: 'DNS-QUERY tx=0x7b04 rd=1 qname=api.example.com. qtype=A',
           },
         ],
       },
@@ -696,6 +1017,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Iterative query to Root server for api.example.com',
             sizeBytes: 75,
             timeOffsetMs: 14,
+            headers: {
+              l2: { srcMac: MAC.dns, dstMac: MAC.root, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '8.8.8.8', dstIp: '198.41.0.4', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 41209, dstPort: 53, length: 47 },
+              l7: {
+                protocol: 'DNS Iterative Query',
+                summary: 'Ask Root zone for .com authority',
+                fields: { RD: '0 (Iterative)', ZONE: 'Root (.)', QNAME: 'api.example.com' },
+              },
+            },
+            payload: 'DNS-ITER tx=0x10a2 rd=0 target=a.root-servers.net qname=api.example.com.',
           },
           {
             id: 'dns-p3',
@@ -706,6 +1038,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Referral NS a.gtld-servers.net (192.5.6.30)',
             sizeBytes: 148,
             timeOffsetMs: 36,
+            headers: {
+              l2: { srcMac: MAC.root, dstMac: MAC.dns, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '198.41.0.4', dstIp: '8.8.8.8', ttl: 55, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53, dstPort: 41209, length: 120 },
+              l7: {
+                protocol: 'DNS Referral',
+                summary: 'NS a.gtld-servers.net (Glue: 192.5.6.30)',
+                fields: { AUTHORITY: 'com. IN NS a.gtld-servers.net', GLUE_A: '192.5.6.30' },
+              },
+            },
+            payload: 'DNS-REFERRAL ns=a.gtld-servers.net. glue=192.5.6.30 ttl=172800',
           },
         ],
       },
@@ -730,6 +1073,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Iterative query to .com TLD server for api.example.com',
             sizeBytes: 75,
             timeOffsetMs: 40,
+            headers: {
+              l2: { srcMac: MAC.dns, dstMac: MAC.tld, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '8.8.8.8', dstIp: '192.5.6.30', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 41210, dstPort: 53, length: 47 },
+              l7: {
+                protocol: 'DNS Iterative Query',
+                summary: 'Ask .com TLD for example.com NS',
+                fields: { TLD: '.com', QNAME: 'api.example.com' },
+              },
+            },
+            payload: 'DNS-ITER tx=0x10a3 target=a.gtld-servers.net qname=api.example.com.',
           },
           {
             id: 'dns-p5',
@@ -740,6 +1094,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Referral NS ns1.example.com (199.43.135.53)',
             sizeBytes: 132,
             timeOffsetMs: 62,
+            headers: {
+              l2: { srcMac: MAC.tld, dstMac: MAC.dns, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.5.6.30', dstIp: '8.8.8.8', ttl: 54, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53, dstPort: 41210, length: 104 },
+              l7: {
+                protocol: 'DNS Referral',
+                summary: 'NS ns1.example.com (199.43.135.53)',
+                fields: { AUTHORITY: 'example.com. IN NS ns1.example.com', GLUE_A: '199.43.135.53' },
+              },
+            },
+            payload: 'DNS-REFERRAL ns=ns1.example.com. glue=199.43.135.53',
           },
           {
             id: 'dns-p6',
@@ -750,6 +1115,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Iterative query to Authoritative NS for api.example.com',
             sizeBytes: 75,
             timeOffsetMs: 66,
+            headers: {
+              l2: { srcMac: MAC.dns, dstMac: MAC.auth, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '8.8.8.8', dstIp: '199.43.135.53', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 41211, dstPort: 53, length: 47 },
+              l7: {
+                protocol: 'DNS Iterative Query',
+                summary: 'Query authoritative zone example.com',
+                fields: { AUTH_NS: 'ns1.example.com', QNAME: 'api.example.com' },
+              },
+            },
+            payload: 'DNS-ITER tx=0x10a4 target=ns1.example.com qname=api.example.com.',
           },
           {
             id: 'dns-p7',
@@ -760,6 +1136,17 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Authoritative Answer (AA=1) A 93.184.216.34 TTL=300',
             sizeBytes: 98,
             timeOffsetMs: 88,
+            headers: {
+              l2: { srcMac: MAC.auth, dstMac: MAC.dns, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '199.43.135.53', dstIp: '8.8.8.8', ttl: 58, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53, dstPort: 41211, length: 70 },
+              l7: {
+                protocol: 'DNS Authoritative Answer',
+                summary: 'AA=1 A 93.184.216.34',
+                fields: { AA: '1 (Authoritative)', RECORD: 'A 93.184.216.34', TTL: '300s' },
+              },
+            },
+            payload: 'DNS-AUTH aa=1 ans=api.example.com. 300 IN A 93.184.216.34',
           },
         ],
       },
@@ -784,6 +1171,773 @@ export const PROTOCOLS: ProtocolDefinition[] = [
             info: 'Standard query response 0x7b04 A 93.184.216.34 (RA=1)',
             sizeBytes: 98,
             timeOffsetMs: 96,
+            headers: {
+              l2: { srcMac: MAC.dns, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '8.8.8.8', dstIp: '192.168.1.42', ttl: 58, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 53, dstPort: 53118, length: 70 },
+              l7: {
+                protocol: 'DNS Response',
+                summary: 'Cached A 93.184.216.34 delivered to stub',
+                fields: { TX_ID: '0x7b04', RA: '1 (Available)', ANSWER: '93.184.216.34', TTL: '300s' },
+              },
+            },
+            payload: 'DNS-RESP tx=0x7b04 ra=1 ans=api.example.com. 300 IN A 93.184.216.34',
+          },
+        ],
+      },
+    ],
+  },
+
+  // 4. WebSocket (Milestone 2)
+  {
+    id: 'websocket',
+    name: 'WebSocket',
+    shortName: 'WS / RFC 6455',
+    category: 'APPLICATION',
+    osiLayer: 7,
+    accent: 'WS',
+    summary:
+      'Persistent full-duplex messaging channel upgraded from HTTP/1.1 with low-overhead binary/text framing and ping/pong heartbeats.',
+    nodes: [
+      {
+        id: 'client',
+        label: 'Client',
+        sublabel: 'Web App',
+        ip: '192.168.1.42',
+        mac: MAC.client,
+        icon: 'client',
+        x: 0.14,
+        y: 0.52,
+      },
+      {
+        id: 'router',
+        label: 'Edge Proxy',
+        sublabel: 'NGINX / LB',
+        ip: '10.0.4.1',
+        mac: MAC.router,
+        icon: 'router',
+        x: 0.48,
+        y: 0.52,
+      },
+      {
+        id: 'server',
+        label: 'WS Broker',
+        sublabel: 'wss.stream.io',
+        ip: '172.67.18.90',
+        mac: MAC.server,
+        icon: 'server',
+        x: 0.84,
+        y: 0.52,
+      },
+    ],
+    links: [
+      { from: 'client', to: 'router' },
+      { from: 'router', to: 'server' },
+    ],
+    steps: [
+      {
+        id: 'ws-upgrade',
+        title: 'HTTP Upgrade Handshake (101)',
+        description:
+          'WebSocket starts as a standard HTTP/1.1 GET request carrying Upgrade: websocket and a random Sec-WebSocket-Key. The broker validates the key, hashes it with the RFC 6455 GUID, and responds with 101 Switching Protocols.',
+        metadata: {
+          UPGRADE: 'HTTP/1.1 → websocket',
+          STATUS: '101 Switching Protocols',
+          VERSION: 'Sec-WebSocket-Version: 13',
+          PORT: 'TCP / 443 (WSS)',
+        },
+        packets: [
+          {
+            id: 'ws-p1',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'HTTP',
+            label: 'GET /ws Upgrade',
+            info: 'GET /ws HTTP/1.1 (Upgrade: websocket, Sec-WebSocket-Key: dGhlIHNhbXBs...)',
+            sizeBytes: 318,
+            timeOffsetMs: 0,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '172.67.18.90', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 60114, dstPort: 443, flags: 'PSH, ACK', seq: 1, ack: 1, window: 65535 },
+              l7: {
+                protocol: 'HTTP/1.1 Upgrade',
+                summary: 'Request WebSocket protocol switch',
+                fields: {
+                  Upgrade: 'websocket',
+                  Connection: 'Upgrade',
+                  'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+                  'Sec-WebSocket-Version': '13',
+                },
+              },
+            },
+            payload: 'GET /ws HTTP/1.1\r\nHost: wss.stream.io\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+          },
+          {
+            id: 'ws-p2',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'WS',
+            label: '101 Switching Protocols',
+            info: 'HTTP/1.1 101 Switching Protocols (Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYG...)',
+            sizeBytes: 214,
+            timeOffsetMs: 22,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '172.67.18.90', dstIp: '192.168.1.42', ttl: 55, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 443, dstPort: 60114, flags: 'PSH, ACK', seq: 1, ack: 319, window: 65160 },
+              l7: {
+                protocol: 'HTTP/1.1 101',
+                summary: 'Protocol switched to full-duplex WebSocket',
+                fields: {
+                  Status: '101 Switching Protocols',
+                  Upgrade: 'websocket',
+                  'Sec-WebSocket-Accept': 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=',
+                },
+              },
+            },
+            payload: 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n',
+          },
+        ],
+      },
+      {
+        id: 'ws-frames',
+        title: 'Full-Duplex Frame Exchange',
+        description:
+          'Once upgraded, both peers exchange lightweight RFC 6455 frames with as little as 2 bytes of framing overhead. Client frames are XOR-masked; server push frames arrive unmasked in real time without polling.',
+        metadata: {
+          OPCODE: '0x1 (UTF-8 TEXT)',
+          CLIENT_MASKING: 'Enabled (4-byte mask)',
+          OVERHEAD: '2–6 bytes / frame',
+          MODE: 'Full-Duplex',
+        },
+        packets: [
+          {
+            id: 'ws-p3',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'WS',
+            label: 'WS TEXT (Subscribe)',
+            info: 'WebSocket Text Frame [FIN=1, MASK=1, Opcode=0x1] {"sub":"telemetry"}',
+            sizeBytes: 94,
+            timeOffsetMs: 38,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '172.67.18.90', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 60114, dstPort: 443, flags: 'PSH, ACK', seq: 319, ack: 215, window: 65535 },
+              l7: {
+                protocol: 'WebSocket Frame',
+                summary: 'Client → Server TEXT (masked)',
+                fields: { FIN: '1', OPCODE: '0x1 (Text)', MASKED: 'true (0x37fa213d)', LEN: '28 bytes' },
+              },
+            },
+            payload: '{"op":"subscribe","channel":"telemetry.live"}',
+          },
+          {
+            id: 'ws-p4',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'RESPONSE',
+            label: 'WS PUSH (Event)',
+            info: 'WebSocket Text Frame [FIN=1, MASK=0, Opcode=0x1] {"rtt_ms":14.2,"load":0.31}',
+            sizeBytes: 112,
+            timeOffsetMs: 56,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '172.67.18.90', dstIp: '192.168.1.42', ttl: 55, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 443, dstPort: 60114, flags: 'PSH, ACK', seq: 215, ack: 413, window: 65160 },
+              l7: {
+                protocol: 'WebSocket Frame',
+                summary: 'Server → Client Push Event',
+                fields: { FIN: '1', OPCODE: '0x1 (Text)', MASKED: 'false', LEN: '46 bytes' },
+              },
+            },
+            payload: '{"event":"tick","rtt_ms":14.2,"active_nodes":5,"ok":true}',
+          },
+        ],
+      },
+      {
+        id: 'ws-heartbeat',
+        title: 'Heartbeat PING / PONG',
+        description:
+          'To keep NAT mappings alive and detect silently dropped peers, the broker sends a control PING frame (opcode 0x9) and the client immediately echoes the payload back in a PONG frame (opcode 0xA).',
+        metadata: {
+          PING_OPCODE: '0x9 (Control)',
+          PONG_OPCODE: '0xA (Control)',
+          KEEPALIVE: '30s interval',
+          LATENCY: '16 ms',
+        },
+        packets: [
+          {
+            id: 'ws-p5',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'WS',
+            label: 'PING (0x9)',
+            info: 'WebSocket Control Frame [FIN=1, Opcode=0x9 PING] payload="hb-01"',
+            sizeBytes: 68,
+            timeOffsetMs: 82,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '172.67.18.90', dstIp: '192.168.1.42', ttl: 55, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 443, dstPort: 60114, flags: 'PSH, ACK', seq: 327, ack: 413, window: 65160 },
+              l7: {
+                protocol: 'WebSocket Control',
+                summary: 'PING keepalive probe',
+                fields: { OPCODE: '0x9 (PING)', PAYLOAD: 'hb-01' },
+              },
+            },
+            payload: 'WS-CTRL opcode=0x9 (PING) data="hb-01"',
+          },
+          {
+            id: 'ws-p6',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'RESPONSE',
+            label: 'PONG (0xA)',
+            info: 'WebSocket Control Frame [FIN=1, Opcode=0xA PONG] payload="hb-01"',
+            sizeBytes: 72,
+            timeOffsetMs: 98,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '172.67.18.90', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 60114, dstPort: 443, flags: 'PSH, ACK', seq: 413, ack: 395, window: 65535 },
+              l7: {
+                protocol: 'WebSocket Control',
+                summary: 'PONG heartbeat acknowledgement',
+                fields: { OPCODE: '0xA (PONG)', ECHO_DATA: 'hb-01' },
+              },
+            },
+            payload: 'WS-CTRL opcode=0xA (PONG) data="hb-01"',
+          },
+        ],
+      },
+      {
+        id: 'ws-close',
+        title: 'Graceful CLOSE Frame',
+        description:
+          'When disconnecting cleanly, the client transmits a CLOSE control frame (opcode 0x8) with status code 1000 (Normal Closure), allowing the broker to release channel subscriptions before tearing down TCP.',
+        metadata: {
+          CLOSE_OPCODE: '0x8 (Control)',
+          STATUS_CODE: '1000 (Normal Closure)',
+          TEARDOWN: 'Clean handshake',
+        },
+        packets: [
+          {
+            id: 'ws-p7',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'WS',
+            label: 'CLOSE (1000)',
+            info: 'WebSocket Close Frame [Opcode=0x8, Code=1000 Normal Closure]',
+            sizeBytes: 74,
+            timeOffsetMs: 118,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '172.67.18.90', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 60114, dstPort: 443, flags: 'PSH, ACK', seq: 485, ack: 395, window: 65535 },
+              l7: {
+                protocol: 'WebSocket Control',
+                summary: 'Close handshake (1000 Normal Closure)',
+                fields: { OPCODE: '0x8 (CLOSE)', CODE: '1000', REASON: 'Client navigated away' },
+              },
+            },
+            payload: 'WS-CTRL opcode=0x8 (CLOSE) code=1000 reason="Normal Closure"',
+          },
+        ],
+      },
+    ],
+  },
+
+  // 5. TCP (Milestone 2)
+  {
+    id: 'tcp',
+    name: 'TCP',
+    shortName: 'TCP / RFC 9293',
+    category: 'CORE',
+    osiLayer: 4,
+    accent: 'TCP',
+    summary:
+      'Connection-oriented Layer 4 transport guaranteeing ordered, lossless delivery via 3-way handshake, sequence tracking, and 4-way teardown.',
+    nodes: [
+      {
+        id: 'client',
+        label: 'Client Host',
+        sublabel: 'Port 52410',
+        ip: '192.168.1.42',
+        mac: MAC.client,
+        icon: 'client',
+        x: 0.14,
+        y: 0.52,
+      },
+      {
+        id: 'router',
+        label: 'Core Router',
+        sublabel: 'L3 Hop',
+        ip: '198.51.100.1',
+        mac: MAC.router,
+        icon: 'router',
+        x: 0.48,
+        y: 0.52,
+      },
+      {
+        id: 'server',
+        label: 'Remote Host',
+        sublabel: 'Port 8080',
+        ip: '203.0.113.88',
+        mac: MAC.server,
+        icon: 'server',
+        x: 0.84,
+        y: 0.52,
+      },
+    ],
+    links: [
+      { from: 'client', to: 'router' },
+      { from: 'router', to: 'server' },
+    ],
+    steps: [
+      {
+        id: 'tcp-handshake',
+        title: '3-Way Handshake (SYN / SYN-ACK / ACK)',
+        description:
+          'TCP synchronizes initial sequence numbers (ISN) and negotiates receive window sizes and Maximum Segment Size (MSS) across three control segments before any user data is transmitted.',
+        metadata: {
+          HANDSHAKE: 'SYN → SYN-ACK → ACK',
+          CLIENT_PORT: '52410',
+          SERVER_PORT: '8080',
+          MSS: '1460 bytes',
+        },
+        packets: [
+          {
+            id: 'tcp-p1',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'TCP',
+            label: 'SYN seq=1000',
+            info: '52410 → 8080 [SYN] Seq=1000 Win=65535 Len=0 MSS=1460',
+            sizeBytes: 74,
+            timeOffsetMs: 0,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '203.0.113.88', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 52410, dstPort: 8080, flags: 'SYN', seq: 1000, window: 65535 },
+              l7: { protocol: 'TCP State', summary: 'Client enters SYN_SENT', fields: { STATE: 'SYN_SENT', MSS: '1460' } },
+            },
+            payload: '[TCP SYN] seq=1000 win=65535 mss=1460 sackOK',
+          },
+          {
+            id: 'tcp-p2',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'TCP',
+            label: 'SYN-ACK ack=1001',
+            info: '8080 → 52410 [SYN, ACK] Seq=5000 Ack=1001 Win=64240 Len=0',
+            sizeBytes: 74,
+            timeOffsetMs: 24,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '203.0.113.88', dstIp: '192.168.1.42', ttl: 58, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 8080, dstPort: 52410, flags: 'SYN, ACK', seq: 5000, ack: 1001, window: 64240 },
+              l7: { protocol: 'TCP State', summary: 'Server enters SYN_RECEIVED', fields: { STATE: 'SYN_RECEIVED' } },
+            },
+            payload: '[TCP SYN,ACK] seq=5000 ack=1001 win=64240',
+          },
+          {
+            id: 'tcp-p3',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'TCP',
+            label: 'ACK ack=5001',
+            info: '52410 → 8080 [ACK] Seq=1001 Ack=5001 Win=65535 Len=0',
+            sizeBytes: 66,
+            timeOffsetMs: 28,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '203.0.113.88', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 52410, dstPort: 8080, flags: 'ACK', seq: 1001, ack: 5001, window: 65535 },
+              l7: { protocol: 'TCP State', summary: 'Both peers ESTABLISHED', fields: { STATE: 'ESTABLISHED' } },
+            },
+            payload: '[TCP ACK] seq=1001 ack=5001 state=ESTABLISHED',
+          },
+        ],
+      },
+      {
+        id: 'tcp-data',
+        title: 'Reliable Data Segment & ACK',
+        description:
+          'The client pushes a 512-byte application segment with the PSH flag set so the receiving stack delivers it immediately. The remote host verifies the checksum and advances its cumulative ACK to 1513.',
+        metadata: {
+          FLAGS: 'PSH, ACK',
+          SEGMENT_LEN: '512 bytes',
+          NEXT_SEQ: '1513',
+          CHECKSUM: 'Valid (0x8f2c)',
+        },
+        packets: [
+          {
+            id: 'tcp-p4',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'TCP',
+            label: 'PSH,ACK len=512',
+            info: '52410 → 8080 [PSH, ACK] Seq=1001 Ack=5001 Len=512',
+            sizeBytes: 578,
+            timeOffsetMs: 42,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '203.0.113.88', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 52410, dstPort: 8080, flags: 'PSH, ACK', seq: 1001, ack: 5001, window: 65535 },
+              l7: { protocol: 'Stream Payload', summary: '512-byte reliable data chunk', fields: { SEQ_RANGE: '1001..1512', CHECKSUM: '0x8f2c' } },
+            },
+            payload: 'STREAM_DATA chunk=01 bytes=512 payload="SYNACK_TELEMETRY_FRAME_OK"',
+          },
+          {
+            id: 'tcp-p5',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'RESPONSE',
+            label: 'ACK ack=1513',
+            info: '8080 → 52410 [ACK] Seq=5001 Ack=1513 Win=64240 Len=0',
+            sizeBytes: 66,
+            timeOffsetMs: 66,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '203.0.113.88', dstIp: '192.168.1.42', ttl: 58, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 8080, dstPort: 52410, flags: 'ACK', seq: 5001, ack: 1513, window: 64240 },
+              l7: { protocol: 'TCP Control', summary: 'Cumulative ACK confirms all 512 bytes', fields: { ACK_NUM: '1513' } },
+            },
+            payload: '[TCP ACK] seq=5001 ack=1513 bytes_confirmed=512',
+          },
+        ],
+      },
+      {
+        id: 'tcp-teardown',
+        title: 'Graceful 4-Way Teardown (FIN)',
+        description:
+          'Because TCP is full-duplex, each direction closes independently. The client sends FIN (FIN_WAIT_1), the server ACKs it, then sends its own FIN (LAST_ACK), and the client replies with the final ACK entering TIME_WAIT.',
+        metadata: {
+          TEARDOWN: 'FIN → ACK → FIN → ACK',
+          CLIENT_END: 'TIME_WAIT (2×MSL)',
+          SERVER_END: 'CLOSED',
+        },
+        packets: [
+          {
+            id: 'tcp-p6',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'TCP',
+            label: 'FIN,ACK seq=1513',
+            info: '52410 → 8080 [FIN, ACK] Seq=1513 Ack=5001 Len=0',
+            sizeBytes: 66,
+            timeOffsetMs: 82,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '203.0.113.88', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 52410, dstPort: 8080, flags: 'FIN, ACK', seq: 1513, ack: 5001, window: 65535 },
+              l7: { protocol: 'TCP State', summary: 'Client closes send half (FIN_WAIT_1)', fields: { STATE: 'FIN_WAIT_1' } },
+            },
+            payload: '[TCP FIN,ACK] seq=1513 ack=5001 state=FIN_WAIT_1',
+          },
+          {
+            id: 'tcp-p7',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'RESPONSE',
+            label: 'ACK ack=1514',
+            info: '8080 → 52410 [ACK] Seq=5001 Ack=1514 Len=0',
+            sizeBytes: 66,
+            timeOffsetMs: 104,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '203.0.113.88', dstIp: '192.168.1.42', ttl: 58, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 8080, dstPort: 52410, flags: 'ACK', seq: 5001, ack: 1514, window: 64240 },
+              l7: { protocol: 'TCP State', summary: 'Server enters CLOSE_WAIT', fields: { STATE: 'CLOSE_WAIT' } },
+            },
+            payload: '[TCP ACK] seq=5001 ack=1514 state=CLOSE_WAIT',
+          },
+          {
+            id: 'tcp-p8',
+            from: 'server',
+            to: 'client',
+            via: ['router'],
+            protocol: 'TCP',
+            label: 'FIN,ACK seq=5001',
+            info: '8080 → 52410 [FIN, ACK] Seq=5001 Ack=1514 Len=0',
+            sizeBytes: 66,
+            timeOffsetMs: 112,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '203.0.113.88', dstIp: '192.168.1.42', ttl: 58, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 8080, dstPort: 52410, flags: 'FIN, ACK', seq: 5001, ack: 1514, window: 64240 },
+              l7: { protocol: 'TCP State', summary: 'Server closes its send half (LAST_ACK)', fields: { STATE: 'LAST_ACK' } },
+            },
+            payload: '[TCP FIN,ACK] seq=5001 ack=1514 state=LAST_ACK',
+          },
+          {
+            id: 'tcp-p9',
+            from: 'client',
+            to: 'server',
+            via: ['router'],
+            protocol: 'RESPONSE',
+            label: 'ACK ack=5002',
+            info: '52410 → 8080 [ACK] Seq=1514 Ack=5002 Len=0 (TIME_WAIT)',
+            sizeBytes: 66,
+            timeOffsetMs: 134,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '203.0.113.88', ttl: 64, protocol: 'TCP (6)' },
+              l4: { protocol: 'TCP', srcPort: 52410, dstPort: 8080, flags: 'ACK', seq: 1514, ack: 5002, window: 65535 },
+              l7: { protocol: 'TCP State', summary: 'Final ACK — Connection closed cleanly', fields: { STATE: 'TIME_WAIT' } },
+            },
+            payload: '[TCP ACK] seq=1514 ack=5002 state=TIME_WAIT',
+          },
+        ],
+      },
+    ],
+  },
+
+  // 6. QUIC (HTTP/3) (Milestone 2)
+  {
+    id: 'quic',
+    name: 'QUIC (HTTP/3)',
+    shortName: 'QUIC / H3',
+    category: 'CORE',
+    osiLayer: 4,
+    accent: 'QUIC',
+    summary:
+      'Modern UDP-based encrypted transport combining TLS 1.3 into a 1-RTT handshake with independent multiplexed streams and seamless connection migration.',
+    nodes: [
+      {
+        id: 'client',
+        label: 'Mobile Client',
+        sublabel: 'CID 0x8f3a',
+        ip: '192.168.1.42',
+        mac: MAC.client,
+        icon: 'client',
+        x: 0.13,
+        y: 0.56,
+      },
+      {
+        id: 'router',
+        label: 'Wi-Fi / 5G NAT',
+        sublabel: 'Dynamic IP',
+        ip: '192.168.1.1',
+        mac: MAC.router,
+        icon: 'router',
+        x: 0.37,
+        y: 0.56,
+      },
+      {
+        id: 'internet',
+        label: 'Anycast Edge',
+        sublabel: 'UDP :443',
+        ip: '162.159.135.42',
+        mac: MAC.internet,
+        icon: 'internet',
+        x: 0.62,
+        y: 0.56,
+      },
+      {
+        id: 'server',
+        label: 'HTTP/3 Origin',
+        sublabel: 'h3.example.com',
+        ip: '104.18.32.7',
+        mac: MAC.server,
+        icon: 'server',
+        x: 0.86,
+        y: 0.56,
+      },
+    ],
+    links: [
+      { from: 'client', to: 'router' },
+      { from: 'router', to: 'internet' },
+      { from: 'internet', to: 'server' },
+    ],
+    steps: [
+      {
+        id: 'quic-handshake',
+        title: 'UDP + TLS 1.3 1-RTT Handshake',
+        description:
+          'Unlike TCP + TLS (which requires 2–3 RTTs), QUIC embeds TLS 1.3 CRYPTO frames directly inside UDP Initial packets on port 443. Transport parameters, Connection IDs, and encryption keys complete in a single round trip.',
+        metadata: {
+          TRANSPORT: 'UDP, port 443',
+          HANDSHAKE: '1-RTT (Merged TLS 1.3)',
+          VERSION: 'QUIC v1 (RFC 9000)',
+          DCID: '0x8f3a91c0',
+        },
+        packets: [
+          {
+            id: 'quic-p1',
+            from: 'client',
+            to: 'server',
+            via: ['router', 'internet'],
+            protocol: 'QUIC',
+            label: 'Initial + ClientHello',
+            info: 'QUIC Initial DCID=8f3a91c0 CRYPTO(TLSv1.3 ClientHello, ALPN=h3)',
+            sizeBytes: 1200,
+            timeOffsetMs: 0,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.18.32.7', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 59012, dstPort: 443, length: 1172 },
+              l7: {
+                protocol: 'QUIC Initial',
+                summary: 'Padded 1200B Initial + TLS ClientHello',
+                fields: { DCID: '0x8f3a91c0', ALPN: 'h3', KEY_SHARE: 'x25519', PADDING: 'Anti-amplification 1200B' },
+              },
+            },
+            payload: 'QUIC-INITIAL ver=0x00000001 dcid=8f3a91c0 frame=CRYPTO(ClientHello alpn=h3)',
+          },
+          {
+            id: 'quic-p2',
+            from: 'server',
+            to: 'client',
+            via: ['internet', 'router'],
+            protocol: 'TLS',
+            label: 'Handshake + Cert + 1-RTT',
+            info: 'QUIC Initial + Handshake CRYPTO(ServerHello, Cert, Finished)',
+            sizeBytes: 1420,
+            timeOffsetMs: 22,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '104.18.32.7', dstIp: '192.168.1.42', ttl: 57, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 443, dstPort: 59012, length: 1392 },
+              l7: {
+                protocol: 'QUIC Handshake',
+                summary: 'Coalesced ServerHello + Cert + Finished',
+                fields: { SCID: '0x4b12e001', CIPHER: 'TLS_AES_128_GCM_SHA256', RTT: '1-RTT Ready' },
+              },
+            },
+            payload: 'QUIC-HANDSHAKE scid=4b12e001 CRYPTO(ServerHello, EncExt, Cert, Finished)',
+          },
+        ],
+      },
+      {
+        id: 'quic-streams',
+        title: 'Multiplexed Streams (No HoL Blocking)',
+        description:
+          'HTTP/3 opens independent bidirectional streams inside one QUIC connection. If a packet on Stream 0 is delayed or lost, Stream 4 continues delivering data immediately with zero transport-level head-of-line blocking.',
+        metadata: {
+          STREAMS: 'Stream 0 (HTML) + Stream 4 (API)',
+          HOL_BLOCKING: 'Eliminated per-stream',
+          HEADER_COMP: 'QPACK',
+          ENCRYPTION: '1-RTT Short Header',
+        },
+        packets: [
+          {
+            id: 'quic-p3',
+            from: 'client',
+            to: 'server',
+            via: ['router', 'internet'],
+            protocol: 'QUIC',
+            label: 'H3 STREAM 0 + 4 (GET)',
+            info: 'QUIC 1-RTT Short Header [STREAM id=0 GET /, STREAM id=4 GET /api/feed]',
+            sizeBytes: 248,
+            timeOffsetMs: 28,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '192.168.1.42', dstIp: '104.18.32.7', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 59012, dstPort: 443, length: 220 },
+              l7: {
+                protocol: 'HTTP/3 over QUIC',
+                summary: '2 concurrent independent streams',
+                fields: { STREAM_0: 'GET /index.html', STREAM_4: 'GET /api/feed', HEADER_TYPE: 'Short (1-RTT)' },
+              },
+            },
+            payload: 'QUIC-1RTT dcid=4b12e001 STREAM(id=0 GET /) STREAM(id=4 GET /api/feed)',
+          },
+          {
+            id: 'quic-p4',
+            from: 'server',
+            to: 'client',
+            via: ['internet', 'router'],
+            protocol: 'RESPONSE',
+            label: 'H3 200 OK (Multiplexed)',
+            info: 'QUIC 1-RTT [STREAM id=0 200 OK HTML, STREAM id=4 200 OK JSON]',
+            sizeBytes: 1310,
+            timeOffsetMs: 52,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '104.18.32.7', dstIp: '192.168.1.42', ttl: 57, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 443, dstPort: 59012, length: 1282 },
+              l7: {
+                protocol: 'HTTP/3 Response',
+                summary: 'Concurrent 200 OK frames on Streams 0 & 4',
+                fields: { STREAM_0: '200 OK (text/html)', STREAM_4: '200 OK (application/json)', ACK_DELAY: '2 ms' },
+              },
+            },
+            payload: 'QUIC-1RTT STREAM(id=0 200 OK <html>...) STREAM(id=4 200 OK {"items":[]})',
+          },
+        ],
+      },
+      {
+        id: 'quic-migration',
+        title: 'Connection Migration & Fast Close',
+        description:
+          'Because QUIC identifies connections by a cryptographic Connection ID (CID) rather than IP+Port, switching from Wi-Fi to 5G validates the new path via PATH_CHALLENGE/RESPONSE without dropping active streams.',
+        metadata: {
+          MIGRATION: 'Wi-Fi → 5G (Zero Drop)',
+          IDENTITY: 'CID 0x4b12e001 (IP-agnostic)',
+          VALIDATION: 'PATH_CHALLENGE / RESPONSE',
+          CLOSE_FRAME: 'CONNECTION_CLOSE (0x1c)',
+        },
+        packets: [
+          {
+            id: 'quic-p5',
+            from: 'client',
+            to: 'server',
+            via: ['router', 'internet'],
+            protocol: 'QUIC',
+            label: 'PATH_CHALLENGE (CID)',
+            info: 'QUIC 1-RTT Migrated IP -> PATH_CHALLENGE data=0x91e4a002b7118c3d',
+            sizeBytes: 1200,
+            timeOffsetMs: 74,
+            headers: {
+              l2: { srcMac: MAC.client, dstMac: MAC.server, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '100.64.12.9', dstIp: '104.18.32.7', ttl: 64, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 61844, dstPort: 443, length: 1172 },
+              l7: {
+                protocol: 'QUIC Path Migration',
+                summary: 'New 5G source IP validated with existing CID',
+                fields: { NEW_SRC_IP: '100.64.12.9', CID: '0x4b12e001', FRAME: 'PATH_CHALLENGE' },
+              },
+            },
+            payload: 'QUIC-1RTT cid=4b12e001 PATH_CHALLENGE=91e4a002b7118c3d (New 5G Path)',
+          },
+          {
+            id: 'quic-p6',
+            from: 'server',
+            to: 'client',
+            via: ['internet', 'router'],
+            protocol: 'RESPONSE',
+            label: 'PATH_RESPONSE + CLOSE',
+            info: 'QUIC 1-RTT PATH_RESPONSE validated + CONNECTION_CLOSE (NO_ERROR)',
+            sizeBytes: 118,
+            timeOffsetMs: 96,
+            headers: {
+              l2: { srcMac: MAC.server, dstMac: MAC.client, etherType: '0x0800 (IPv4)' },
+              l3: { version: 'IPv4', srcIp: '104.18.32.7', dstIp: '100.64.12.9', ttl: 57, protocol: 'UDP (17)' },
+              l4: { protocol: 'UDP', srcPort: 443, dstPort: 61844, length: 90 },
+              l7: {
+                protocol: 'QUIC Control',
+                summary: 'Path confirmed & clean single-packet close',
+                fields: { PATH_RESPONSE: '0x91e4a002b7118c3d', ERROR_CODE: '0x00 (NO_ERROR)' },
+              },
+            },
+            payload: 'QUIC-1RTT PATH_RESPONSE=91e4a002b7118c3d CONNECTION_CLOSE(0x00 NO_ERROR)',
           },
         ],
       },

@@ -21,6 +21,9 @@
   --accent-tls: #A78BFA;
   --accent-http: #FBBF24;
   --accent-response: #F472B6;
+  --accent-ws: #2DD4BF;
+  --accent-quic: #FB923C;
+  --accent-error: #F87171;
 }
 
 * {

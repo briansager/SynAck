@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import {
+  AlertTriangle,
   Pause,
   Play,
   RotateCcw,
+  ScanSearch,
   SkipBack,
   StepForward,
   Terminal,
@@ -11,7 +13,11 @@ import {
   PROTOCOL_ACCENTS,
   type ProtocolDefinition,
 } from '../data/protocols';
-import type { FlatPacketEntry, PlaybackSpeed } from '../hooks/useSimulation';
+import type {
+  FaultMode,
+  FlatPacketEntry,
+  PlaybackSpeed,
+} from '../hooks/useSimulation';
 
 interface PacketFlowPanelProps {
   protocol: ProtocolDefinition;
@@ -20,15 +26,23 @@ interface PacketFlowPanelProps {
   totalPackets: number;
   isPlaying: boolean;
   speed: PlaybackSpeed;
+  faultMode: FaultMode;
   onSetSpeed: (speed: PlaybackSpeed) => void;
+  onSetFaultMode: (mode: FaultMode) => void;
   onTogglePlay: () => void;
   onStepForward: () => void;
   onStepBack: () => void;
   onReset: () => void;
-  onJumpToPacket: (index: number) => void;
+  onInspectPacket: (entry: FlatPacketEntry) => void;
 }
 
 const SPEEDS: PlaybackSpeed[] = [0.5, 1, 2];
+
+const FAULT_MODES: { id: FaultMode; label: string }[] = [
+  { id: 'none', label: 'NORMAL' },
+  { id: 'latency', label: 'LATENCY' },
+  { id: 'drop', label: 'DROP' },
+];
 
 export function PacketFlowPanel({
   protocol,
@@ -37,12 +51,14 @@ export function PacketFlowPanel({
   totalPackets,
   isPlaying,
   speed,
+  faultMode,
   onSetSpeed,
+  onSetFaultMode,
   onTogglePlay,
   onStepForward,
   onStepBack,
   onReset,
-  onJumpToPacket,
+  onInspectPacket,
 }: PacketFlowPanelProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -50,7 +66,6 @@ export function PacketFlowPanel({
     protocol.nodes.map((n) => [n.id, { label: n.label, ip: n.ip }])
   );
 
-  // Auto-scroll to newest packet row when packets arrive
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (el) {
@@ -59,9 +74,9 @@ export function PacketFlowPanel({
   }, [packetLog.length, protocol.id]);
 
   return (
-    <section className="h-[236px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
-      {/* Header + Compact Transport Bar */}
-      <div className="px-3.5 py-2 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0 select-none">
+    <section className="h-[238px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
+      {/* Header + Fault Injection + Transport Controls */}
+      <div className="px-3.5 py-2 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
             <Terminal className="w-3.5 h-3.5 text-sky-400" />
@@ -72,8 +87,45 @@ export function PacketFlowPanel({
           </span>
         </div>
 
-        {/* Transport Controls */}
-        <div className="flex items-center gap-2">
+        {/* Fault Mode + Transport Controls */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Fault Injection Selector */}
+          <div
+            className="flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5"
+            title="Fault Injection Mode"
+          >
+            <span className="px-1.5 text-[9.5px] font-mono text-slate-500 hidden xl:flex items-center gap-1">
+              <AlertTriangle className="w-3 h-3" />
+              FAULT
+            </span>
+            {FAULT_MODES.map((m) => {
+              const active = faultMode === m.id;
+              const activeStyles =
+                m.id === 'drop'
+                  ? 'bg-red-500/20 text-red-300 border-red-400/50 font-semibold'
+                  : m.id === 'latency'
+                  ? 'bg-amber-400/20 text-amber-300 border-amber-400/50 font-semibold'
+                  : 'bg-[var(--bg-elevated)] text-slate-200 border-[var(--border-strong)] font-semibold';
+
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onSetFaultMode(m.id)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer border ${
+                    active
+                      ? activeStyles
+                      : 'text-slate-500 hover:text-slate-300 border-transparent'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="w-px h-4 bg-[var(--border-subtle)] hidden sm:block" />
+
           {/* Speed Selector */}
           <div className="flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5">
             {SPEEDS.map((s) => (
@@ -103,7 +155,7 @@ export function PacketFlowPanel({
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Prev</span>
+            <span className="hidden xl:inline">Prev</span>
           </button>
 
           {/* Play / Pause */}
@@ -138,7 +190,7 @@ export function PacketFlowPanel({
             title="Step forward one packet"
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
-            <span className="hidden md:inline">Step</span>
+            <span className="hidden xl:inline">Step</span>
             <StepForward className="w-3.5 h-3.5" />
           </button>
 
@@ -150,7 +202,6 @@ export function PacketFlowPanel({
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Reset</span>
           </button>
         </div>
       </div>
@@ -169,47 +220,51 @@ export function PacketFlowPanel({
               <th className="py-1.5 px-2 w-32 font-medium">Destination</th>
               <th className="py-1.5 px-2 w-24 font-medium">Protocol</th>
               <th className="py-1.5 px-2 font-medium">Info</th>
-              <th className="py-1.5 pl-2 pr-3.5 w-20 text-right font-medium">
-                Size
-              </th>
+              <th className="py-1.5 px-2 w-20 text-right font-medium">Size</th>
+              <th className="py-1.5 pl-1 pr-3 w-8 text-right font-medium" aria-label="Inspect" />
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-subtle)]/50">
-            {packetLog.map((entry) => {
-              const { packet } = entry;
-              const isActive = entry.index === currentGlobalPacketIndex;
+            {packetLog.map((entry, rowIdx) => {
+              const { packet, isDropEvent } = entry;
+              const isActive =
+                entry.index === currentGlobalPacketIndex &&
+                rowIdx === packetLog.length - 1;
               const accent = PROTOCOL_ACCENTS[packet.protocol];
               const src = nodeLabelMap.get(packet.from);
               const dst = nodeLabelMap.get(packet.to);
 
               return (
                 <tr
-                  key={packet.id}
-                  onClick={() => onJumpToPacket(entry.index)}
-                  className={`cursor-pointer transition-colors ${
-                    isActive
+                  key={entry.logId}
+                  onClick={() => onInspectPacket(entry)}
+                  title="Click to inspect packet headers in X-Ray"
+                  className={`group cursor-pointer transition-colors ${
+                    isDropEvent
+                      ? 'bg-red-500/10 text-red-200 hover:bg-red-500/15'
+                      : isActive
                       ? 'bg-[var(--bg-elevated)] text-slate-100'
                       : 'text-slate-400 hover:bg-[var(--bg-elevated)]/45 hover:text-slate-200'
                   }`}
                   style={
-                    isActive
+                    isActive || isDropEvent
                       ? { boxShadow: `inset 2px 0 0 ${accent.color}` }
                       : undefined
                   }
                 >
                   <td className="py-1.5 pl-3.5 pr-2 text-slate-500">
-                    {String(entry.index + 1).padStart(2, '0')}
+                    {String(rowIdx + 1).padStart(2, '0')}
                   </td>
                   <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap">
                     {(packet.timeOffsetMs / 1000).toFixed(3)}s
                   </td>
                   <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
-                    <span className="text-slate-200">
+                    <span className={isDropEvent ? 'text-red-200' : 'text-slate-200'}>
                       {src?.label ?? packet.from}
                     </span>
                   </td>
                   <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
-                    <span className="text-slate-200">
+                    <span className={isDropEvent ? 'text-red-200' : 'text-slate-200'}>
                       {dst?.label ?? packet.to}
                     </span>
                   </td>
@@ -220,11 +275,14 @@ export function PacketFlowPanel({
                       {packet.protocol}
                     </span>
                   </td>
-                  <td className="py-1.5 px-2 truncate max-w-[360px]">
+                  <td className="py-1.5 px-2 truncate max-w-[340px]">
                     {packet.info}
                   </td>
-                  <td className="py-1.5 pl-2 pr-3.5 text-right text-slate-400 whitespace-nowrap">
+                  <td className="py-1.5 px-2 text-right text-slate-400 whitespace-nowrap">
                     {packet.sizeBytes} B
+                  </td>
+                  <td className="py-1.5 pl-1 pr-3 text-right">
+                    <ScanSearch className="w-3.5 h-3.5 inline text-slate-600 group-hover:text-sky-400 transition-colors" />
                   </td>
                 </tr>
               );
