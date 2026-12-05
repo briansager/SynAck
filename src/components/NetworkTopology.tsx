@@ -209,10 +209,10 @@ export function NetworkTopology({
       cy: last.cy - endDy * endTrim,
     };
 
-    // Elevate packet pills cleanly above cables (-26px) so they never overlap cable labels or icons
+    // Elevate packet pills cleanly above cables (-28px) so they never overlap cable labels or icons
     const elevatedPts = pts.map((p) => ({
       cx: p.cx,
-      cy: p.cy - 26,
+      cy: p.cy - 28,
     }));
 
     const dists: number[] = [0];
@@ -342,7 +342,7 @@ export function NetworkTopology({
             const midX = (p1.cx + p2.cx) / 2;
             const midY = (p1.cy + p2.cy) / 2;
             const labelX = isVertical ? midX - 58 : midX;
-            const labelY = isVertical ? midY : midY + 18;
+            const labelY = isVertical ? midY : midY + 16;
             const labelW = Math.max(76, cable.label.length * 6.2 + 16);
 
             const coreColor =
@@ -514,15 +514,13 @@ export function NetworkTopology({
             const isHighlighted = isEndpoint || isTransit;
             const deviceKind = resolveIsometricKind(protocol.id, node);
 
-            // Side description immediately to the right; tucked cleanly below horizontal outgoing cable
-            const exitsRight = hasRightHorizontalLink.has(node.id);
-            const descX = 42;
-            const descY = exitsRight ? 22 : -24;
+            // Center description directly underneath icon for nodes with outgoing right horizontal links;
+            // keep top-row (DNS Resolver) and rightmost (Web Server) nodes with clean right-side descriptions
+            const centerUnder = hasRightHorizontalLink.has(node.id);
             const ipPillW = Math.max(82, node.ip.length * 6.4 + 14);
-            const labelBlockW = Math.max(
-              120,
-              node.label.length * 7.6 + (isEndpoint ? 40 : 12)
-            );
+            const nameW = node.label.length * 7.4;
+            const badgeW = isEndpoint ? 34 : 0;
+            const labelBlockW = Math.max(122, nameW + badgeW + 18, ipPillW + 16);
 
             return (
               <g key={node.id} transform={`translate(${pos.cx}, ${pos.cy})`}>
@@ -588,95 +586,188 @@ export function NetworkTopology({
                   />
                 </g>
 
-                {/* Clean Side Description Block */}
-                <g transform={`translate(${descX}, ${descY})`}>
-                  <rect
-                    x="-6"
-                    y="-4"
-                    width={Math.max(labelBlockW, ipPillW + 10)}
-                    height="56"
-                    rx="8"
-                    fill="var(--bg-canvas)"
-                    fillOpacity="0.86"
-                  />
-
-                  {/* Line 1: Bold Device Name + Active SRC/DST Pill */}
-                  <text
-                    x="0"
-                    y="11"
-                    fill="var(--svg-text-primary)"
-                    fontSize="12.5"
-                    fontWeight="700"
-                    fontFamily="var(--font-sans)"
-                  >
-                    {node.label}
-                  </text>
-
-                  {(isSource || isDest) && (
-                    <g transform={`translate(${node.label.length * 7.4 + 8}, 0)`}>
-                      <rect
-                        width="28"
-                        height="14"
-                        rx="4"
-                        fill={activeAccent.color}
-                        fillOpacity="0.18"
-                        stroke={activeAccent.cssVar}
-                        strokeOpacity="0.65"
-                        strokeWidth="0.85"
-                      />
-                      <text
-                        x="14"
-                        y="10"
-                        textAnchor="middle"
-                        fill={activeAccent.cssVar}
-                        fontSize="8"
-                        fontFamily="var(--font-mono)"
-                        fontWeight="700"
-                      >
-                        {isSource ? 'SRC' : 'DST'}
-                      </text>
-                    </g>
-                  )}
-
-                  {/* Line 2: Muted Role Subtitle */}
-                  {node.sublabel && (
-                    <text
-                      x="0"
-                      y="26"
-                      fill="var(--svg-text-muted)"
-                      fontSize="10"
-                      fontFamily="var(--font-sans)"
-                    >
-                      {node.sublabel}
-                    </text>
-                  )}
-
-                  {/* Line 3: Crisp Monospace IP / ASN Pill */}
-                  <g transform="translate(0, 32)">
+                {/* Description Block: Centered Underneath Icon OR Right Side */}
+                {centerUnder ? (
+                  <g transform="translate(0, 46)">
                     <rect
-                      x="0"
-                      y="0"
-                      width={ipPillW}
-                      height="16"
-                      rx="4"
-                      fill="var(--svg-bay-bg)"
-                      stroke={isHighlighted ? activeAccent.cssVar : 'var(--border-subtle)'}
-                      strokeOpacity={isHighlighted ? 0.55 : 1}
-                      strokeWidth="0.9"
+                      x={-labelBlockW / 2}
+                      y="-4"
+                      width={labelBlockW}
+                      height="56"
+                      rx="8"
+                      fill="var(--bg-canvas)"
+                      fillOpacity="0.88"
                     />
+
+                    {/* Line 1: Centered Device Name + Optional SRC/DST Pill */}
                     <text
-                      x={ipPillW / 2}
+                      x={isEndpoint ? -16 : 0}
                       y="11"
                       textAnchor="middle"
-                      fill={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
-                      fontSize="9.5"
-                      fontFamily="var(--font-mono)"
-                      fontWeight="500"
+                      fill="var(--svg-text-primary)"
+                      fontSize="12.5"
+                      fontWeight="700"
+                      fontFamily="var(--font-sans)"
                     >
-                      {node.ip}
+                      {node.label}
                     </text>
+
+                    {(isSource || isDest) && (
+                      <g transform={`translate(${nameW / 2 - 10}, 0)`}>
+                        <rect
+                          width="28"
+                          height="14"
+                          rx="4"
+                          fill={activeAccent.color}
+                          fillOpacity="0.18"
+                          stroke={activeAccent.cssVar}
+                          strokeOpacity="0.65"
+                          strokeWidth="0.85"
+                        />
+                        <text
+                          x="14"
+                          y="10"
+                          textAnchor="middle"
+                          fill={activeAccent.cssVar}
+                          fontSize="8"
+                          fontFamily="var(--font-mono)"
+                          fontWeight="700"
+                        >
+                          {isSource ? 'SRC' : 'DST'}
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Line 2: Muted Role Subtitle */}
+                    {node.sublabel && (
+                      <text
+                        x="0"
+                        y="26"
+                        textAnchor="middle"
+                        fill="var(--svg-text-muted)"
+                        fontSize="10"
+                        fontFamily="var(--font-sans)"
+                      >
+                        {node.sublabel}
+                      </text>
+                    )}
+
+                    {/* Line 3: Centered Monospace IP / ASN Pill */}
+                    <g transform={`translate(${-ipPillW / 2}, 32)`}>
+                      <rect
+                        x="0"
+                        y="0"
+                        width={ipPillW}
+                        height="16"
+                        rx="4"
+                        fill="var(--svg-bay-bg)"
+                        stroke={isHighlighted ? activeAccent.cssVar : 'var(--border-subtle)'}
+                        strokeOpacity={isHighlighted ? 0.55 : 1}
+                        strokeWidth="0.9"
+                      />
+                      <text
+                        x={ipPillW / 2}
+                        y="11"
+                        textAnchor="middle"
+                        fill={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
+                        fontSize="9.5"
+                        fontFamily="var(--font-mono)"
+                        fontWeight="500"
+                      >
+                        {node.ip}
+                      </text>
+                    </g>
                   </g>
-                </g>
+                ) : (
+                  <g transform="translate(42, -24)">
+                    <rect
+                      x="-6"
+                      y="-4"
+                      width={labelBlockW}
+                      height="56"
+                      rx="8"
+                      fill="var(--bg-canvas)"
+                      fillOpacity="0.88"
+                    />
+
+                    {/* Line 1: Bold Device Name + Active SRC/DST Pill */}
+                    <text
+                      x="0"
+                      y="11"
+                      fill="var(--svg-text-primary)"
+                      fontSize="12.5"
+                      fontWeight="700"
+                      fontFamily="var(--font-sans)"
+                    >
+                      {node.label}
+                    </text>
+
+                    {(isSource || isDest) && (
+                      <g transform={`translate(${nameW + 8}, 0)`}>
+                        <rect
+                          width="28"
+                          height="14"
+                          rx="4"
+                          fill={activeAccent.color}
+                          fillOpacity="0.18"
+                          stroke={activeAccent.cssVar}
+                          strokeOpacity="0.65"
+                          strokeWidth="0.85"
+                        />
+                        <text
+                          x="14"
+                          y="10"
+                          textAnchor="middle"
+                          fill={activeAccent.cssVar}
+                          fontSize="8"
+                          fontFamily="var(--font-mono)"
+                          fontWeight="700"
+                        >
+                          {isSource ? 'SRC' : 'DST'}
+                        </text>
+                      </g>
+                    )}
+
+                    {/* Line 2: Muted Role Subtitle */}
+                    {node.sublabel && (
+                      <text
+                        x="0"
+                        y="26"
+                        fill="var(--svg-text-muted)"
+                        fontSize="10"
+                        fontFamily="var(--font-sans)"
+                      >
+                        {node.sublabel}
+                      </text>
+                    )}
+
+                    {/* Line 3: Crisp Monospace IP / ASN Pill */}
+                    <g transform="translate(0, 32)">
+                      <rect
+                        x="0"
+                        y="0"
+                        width={ipPillW}
+                        height="16"
+                        rx="4"
+                        fill="var(--svg-bay-bg)"
+                        stroke={isHighlighted ? activeAccent.cssVar : 'var(--border-subtle)'}
+                        strokeOpacity={isHighlighted ? 0.55 : 1}
+                        strokeWidth="0.9"
+                      />
+                      <text
+                        x={ipPillW / 2}
+                        y="11"
+                        textAnchor="middle"
+                        fill={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
+                        fontSize="9.5"
+                        fontFamily="var(--font-mono)"
+                        fontWeight="500"
+                      >
+                        {node.ip}
+                      </text>
+                    </g>
+                  </g>
+                )}
               </g>
             );
           })}
