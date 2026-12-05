@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   Download,
+  Filter,
   Pause,
   Play,
   RotateCcw,
@@ -9,6 +11,7 @@ import {
   SkipBack,
   StepForward,
   Terminal,
+  X,
 } from 'lucide-react';
 import {
   PROTOCOL_ACCENTS,
@@ -24,6 +27,7 @@ import {
   exportCaptureJson,
   exportCaptureTxt,
 } from '../utils/exportCapture';
+import { compilePacketFilter } from '../utils/packetFilter';
 import { useI18n } from '../i18n/I18nContext';
 
 interface PacketFlowPanelProps {
@@ -52,6 +56,8 @@ const FAULT_MODES: { id: FaultMode; label: string; short: string }[] = [
   { id: 'drop', label: 'DROP', short: 'DROP' },
 ];
 
+const QUICK_FILTERS = ['error', 'tcp', 'dns', 'tls', 'size>100'] as const;
+
 export function PacketFlowPanel({
   protocol,
   packetLog,
@@ -71,20 +77,68 @@ export function PacketFlowPanel({
 }: PacketFlowPanelProps) {
   const { t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [filterExpr, setFilterExpr] = useState('');
 
-  const nodeLabelMap = new Map(
-    protocol.nodes.map((n) => [n.id, { label: n.label, ip: n.ip }])
+  const nodeLabelMap = useMemo(
+    () =>
+      new Map(
+        protocol.nodes.map((n) => [n.id, { label: n.label, ip: n.ip }])
+      ),
+    [protocol.nodes]
   );
+
+  const compiledFilter = useMemo(
+    () => compilePacketFilter(filterExpr),
+    [filterExpr]
+  );
+
+  const hasActiveFilter = filterExpr.trim().length > 0;
+
+  const filteredEntries = useMemo(() => {
+    const indexed = packetLog.map((entry, origIdx) => ({ entry, origIdx }));
+    if (!hasActiveFilter || !compiledFilter.valid) {
+      return indexed;
+    }
+    return indexed.filter(({ entry }) =>
+      compiledFilter.matches(entry, nodeLabelMap)
+    );
+  }, [packetLog, hasActiveFilter, compiledFilter, nodeLabelMap]);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [packetLog.length, protocol.id]);
+  }, [filteredEntries.length, protocol.id]);
+
+  const handleToggleQuickFilter = (chip: string) => {
+    const trimmed = filterExpr.trim();
+    if (trimmed.toLowerCase() === chip.toLowerCase()) {
+      setFilterExpr('');
+      return;
+    }
+    if (!trimmed) {
+      setFilterExpr(chip);
+      return;
+    }
+    // If the chip is already present as a standalone term, replace with just the chip or clear
+    const escaped = chip.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tokenRegex = new RegExp(`(^|\\s|&&|\\|\\||!)${escaped}($|\\s|&&|\\|\\|)`, 'i');
+    if (tokenRegex.test(trimmed)) {
+      setFilterExpr(chip);
+      return;
+    }
+    setFilterExpr(`${trimmed} && ${chip}`);
+  };
+
+  const filterInputTone = !hasActiveFilter
+    ? 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] focus-within:border-sky-400/50'
+    : compiledFilter.valid
+    ? 'bg-emerald-500/10 border-emerald-400/50'
+    : 'bg-rose-500/10 border-rose-400/55';
 
   return (
-    <section className="h-[220px] sm:h-[238px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
+    <section className="h-[252px] sm:h-[268px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
       {/* Header + Fault Injection + Transport Controls */}
       <div className="px-2.5 sm:px-3.5 py-2 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
         <div className="flex items-center gap-2">
@@ -95,9 +149,17 @@ export function PacketFlowPanel({
           </div>
           <span
             dir="ltr"
-            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-400"
+            className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+              hasActiveFilter && compiledFilter.valid
+                ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-300'
+                : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-slate-400'
+            }`}
           >
-            {packetLog.length > 0 ? `${currentGlobalPacketIndex + 1}/${totalPackets}` : '0/0'}
+            {hasActiveFilter && compiledFilter.valid
+              ? `${filteredEntries.length} / ${packetLog.length}`
+              : packetLog.length > 0
+              ? `${currentGlobalPacketIndex + 1}/${totalPackets}`
+              : '0/0'}
           </span>
 
           {/* Export Capture (.JSON / .TXT) */}
@@ -258,6 +320,85 @@ export function PacketFlowPanel({
         </div>
       </div>
 
+      {/* Wireshark Display Filter Bar */}
+      <div className="px-2.5 sm:px-3.5 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 flex items-center gap-2 shrink-0">
+        <div
+          dir="ltr"
+          className={`flex-1 min-w-0 flex items-center gap-1.5 px-2 py-1 rounded-md border transition-colors ${filterInputTone}`}
+          title={!compiledFilter.valid ? compiledFilter.error : undefined}
+        >
+          {!compiledFilter.valid ? (
+            <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          ) : (
+            <Filter
+              className={`w-3.5 h-3.5 shrink-0 ${
+                hasActiveFilter ? 'text-emerald-400' : 'text-slate-500'
+              }`}
+            />
+          )}
+          <input
+            type="text"
+            dir="ltr"
+            value={filterExpr}
+            onChange={(e) => setFilterExpr(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && filterExpr) {
+                e.stopPropagation();
+                setFilterExpr('');
+              }
+            }}
+            placeholder={t('filterPlaceholder')}
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="Wireshark display filter"
+            className="flex-1 min-w-0 bg-transparent text-[11px] font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none"
+          />
+          {!compiledFilter.valid && compiledFilter.error && (
+            <span className="hidden md:inline-block text-[10px] font-mono text-rose-300 truncate max-w-[220px] shrink-0">
+              {compiledFilter.error}
+            </span>
+          )}
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={() => setFilterExpr('')}
+              title={t('clearFilter')}
+              aria-label={t('clearFilter')}
+              className="p-0.5 rounded text-slate-400 hover:text-slate-100 hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        {/* Inline Quick-Filter Chips */}
+        <div
+          dir="ltr"
+          className="hidden md:flex items-center gap-1 shrink-0 select-none"
+        >
+          {QUICK_FILTERS.map((chip) => {
+            const isChipActive =
+              filterExpr.trim().toLowerCase() === chip.toLowerCase();
+            return (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => handleToggleQuickFilter(chip)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors cursor-pointer ${
+                  isChipActive
+                    ? chip === 'error'
+                      ? 'bg-rose-500/20 border-rose-400/50 text-rose-300 font-semibold'
+                      : 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 font-semibold'
+                    : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-slate-400 hover:text-slate-200 hover:border-[var(--border-strong)]'
+                }`}
+              >
+                {chip}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Wireshark-Style Packet Table (Horizontally Scrollable on Narrow Screens) */}
       <div
         ref={scrollContainerRef}
@@ -277,68 +418,85 @@ export function PacketFlowPanel({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-subtle)]/50">
-            {packetLog.map((entry, rowIdx) => {
-              const { packet, isDropEvent } = entry;
-              const isActive =
-                entry.index === currentGlobalPacketIndex &&
-                rowIdx === packetLog.length - 1;
-              const accent = PROTOCOL_ACCENTS[packet.protocol];
-              const src = nodeLabelMap.get(packet.from);
-              const dst = nodeLabelMap.get(packet.to);
-
-              return (
-                <tr
-                  key={entry.logId}
-                  onClick={() => onInspectPacket(entry)}
-                  title="Click to inspect packet headers in X-Ray"
-                  className={`group cursor-pointer transition-colors ${
-                    isDropEvent
-                      ? 'bg-red-500/10 text-red-200 hover:bg-red-500/15'
-                      : isActive
-                      ? 'bg-[var(--bg-elevated)] text-slate-100'
-                      : 'text-slate-400 hover:bg-[var(--bg-elevated)]/45 hover:text-slate-200'
-                  }`}
-                  style={
-                    isActive || isDropEvent
-                      ? { boxShadow: `inset 2px 0 0 ${accent.color}` }
-                      : undefined
-                  }
-                >
-                  <td className="py-1.5 pl-3.5 pr-2 text-slate-500">
-                    {String(rowIdx + 1).padStart(2, '0')}
-                  </td>
-                  <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap">
-                    {(packet.timeOffsetMs / 1000).toFixed(3)}s
-                  </td>
-                  <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
-                    <span className={isDropEvent ? 'text-red-200' : 'text-slate-200'}>
-                      {src?.label ?? packet.from}
-                    </span>
-                  </td>
-                  <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
-                    <span className={isDropEvent ? 'text-red-200' : 'text-slate-200'}>
-                      {dst?.label ?? packet.to}
-                    </span>
-                  </td>
-                  <td className="py-1.5 px-2 whitespace-nowrap">
-                    <span
-                      className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${accent.bgClass} ${accent.textClass} ${accent.borderClass}`}
+            {packetLog.length > 0 && filteredEntries.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-8 px-4 text-center">
+                  <div className="inline-flex flex-col sm:flex-row items-center gap-2.5 text-xs text-slate-400">
+                    <span>{t('noMatchingPackets')}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFilterExpr('')}
+                      className="px-2.5 py-1 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-300 hover:bg-sky-500/25 text-[11px] font-mono transition-colors cursor-pointer"
                     >
-                      {packet.protocol}
-                    </span>
-                  </td>
-                  <td dir="ltr" className="py-1.5 px-2 truncate max-w-[340px]">
-                    {packet.info}
-                  </td>
-                  <td dir="ltr" className="py-1.5 px-2 text-right text-slate-400 whitespace-nowrap">
-                    {packet.sizeBytes} B
-                  </td>
-                  <td className="py-1.5 pl-1 pr-3 text-right">
-                    <ScanSearch className="w-3.5 h-3.5 inline text-slate-600 group-hover:text-sky-400 transition-colors" />
-                  </td>
-                </tr>
-              );
-            })}
+                      {t('clearFilter')}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              filteredEntries.map(({ entry, origIdx }) => {
+                const { packet, isDropEvent } = entry;
+                const isActive =
+                  entry.index === currentGlobalPacketIndex &&
+                  origIdx === packetLog.length - 1;
+                const accent = PROTOCOL_ACCENTS[packet.protocol];
+                const src = nodeLabelMap.get(packet.from);
+                const dst = nodeLabelMap.get(packet.to);
+
+                return (
+                  <tr
+                    key={entry.logId}
+                    onClick={() => onInspectPacket(entry)}
+                    title="Click to inspect packet headers in X-Ray"
+                    className={`group cursor-pointer transition-colors ${
+                      isDropEvent
+                        ? 'bg-red-500/10 text-red-200 hover:bg-red-500/15'
+                        : isActive
+                        ? 'bg-[var(--bg-elevated)] text-slate-100'
+                        : 'text-slate-400 hover:bg-[var(--bg-elevated)]/45 hover:text-slate-200'
+                    }`}
+                    style={
+                      isActive || isDropEvent
+                        ? { boxShadow: `inset 2px 0 0 ${accent.color}` }
+                        : undefined
+                    }
+                  >
+                    <td className="py-1.5 pl-3.5 pr-2 text-slate-500">
+                      {String(origIdx + 1).padStart(2, '0')}
+                    </td>
+                    <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap">
+                      {(packet.timeOffsetMs / 1000).toFixed(3)}s
+                    </td>
+                    <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
+                      <span className={isDropEvent ? 'text-red-200' : 'text-slate-200'}>
+                        {src?.label ?? packet.from}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-2 whitespace-nowrap truncate max-w-[130px]">
+                      <span className={isDropEvent ? 'text-red-200' : 'text-slate-200'}>
+                        {dst?.label ?? packet.to}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-2 whitespace-nowrap">
+                      <span
+                        className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${accent.bgClass} ${accent.textClass} ${accent.borderClass}`}
+                      >
+                        {packet.protocol}
+                      </span>
+                    </td>
+                    <td dir="ltr" className="py-1.5 px-2 truncate max-w-[340px]">
+                      {packet.info}
+                    </td>
+                    <td dir="ltr" className="py-1.5 px-2 text-right text-slate-400 whitespace-nowrap">
+                      {packet.sizeBytes} B
+                    </td>
+                    <td className="py-1.5 pl-1 pr-3 text-right">
+                      <ScanSearch className="w-3.5 h-3.5 inline text-slate-600 group-hover:text-sky-400 transition-colors" />
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>

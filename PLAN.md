@@ -87,3 +87,8 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 ### Milestone 14: "Debug the Outage" Challenge Mode
 - Created 5 forensic incident captures in `src/data/challenges.ts` (**Expired TLS Certificate**, **Firewall Drop on Port 443**, **DNS NXDOMAIN**, **TCP Reset Loop**, **BGP Route Leak**) with authentic failing `L2`–`L7` headers and `localStorage` persistence (`synack_solved_challenges`).
 - Added a **`DEBUG`** stage mode toggle (`X/5` badge) running captures natively on `NetworkTopology`, `PacketFlowPanel`, and `PacketXRayModal`, paired with `IncidentSelectorBar` and `OutageInspector` (Ticket, collapsible X-Ray Hint, Root Cause diagnosis quiz with chime/shake feedback, and Engineering Post-Mortem).
+
+### Milestone 15: Wireshark Display Filter Bar & 50-Language i18n Expansion
+- Upgraded the i18n system to **50 global languages** (English #1, Filipino #2, + 48 ranked by global internet population, 4 RTL languages `ar`/`ur`/`fa`/`he`) with a live-search `LanguageModal.tsx`.
+- Built a zero-dependency Wireshark display filter parser & evaluator (`src/utils/packetFilter.ts`) supporting boolean combinators (`&&`/`and`, `||`/`or`, `!`/`not`, parentheses), protocol & `error`/`fault` keywords, field expressions (`src:`, `dst:`, `port:`, `size>`, `size>=`, `size<`, `size<=`, `size==`, `info:`), and plain-text fallback.
+- Integrated a themed **Wireshark Display Filter Bar** inside `PacketFlowPanel.tsx` with authentic valid (emerald) / invalid (rose) syntax tints, inline quick-filter chips (`error`, `tcp`, `dns`, `tls`, `size>100`), live filtered row counters (`X / Y`), empty-state Clear Filter action, and seamless X-Ray inspection across Protocol and Debug modes.

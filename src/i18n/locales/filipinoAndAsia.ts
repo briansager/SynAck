@@ -80,6 +80,9 @@ export const FILIPINO_AND_ASIA_LOCALES: Record<
     resolved: 'NALUTAS NA',
     wrongDiagnosis: 'Hindi pa tama — i-click ang pulang packet upang suriin ang mga header sa X-Ray.',
     postmortemTitle: 'Post-Mortem ng Inhinyeriya',
+    filterPlaceholder: 'Maglagay ng display filter... (hal. tcp && size>100, dns, error, src:192.168.1.42)',
+    clearFilter: 'I-clear ang filter',
+    noMatchingPackets: 'Walang packet na tumutugma sa filter',
   },
   bn: {
     subtitle: 'নেটওয়ার্ক টেলিমেট্রি কনসোল',

@@ -84,6 +84,10 @@ export interface TranslationStrings {
   resolved: string;
   wrongDiagnosis: string;
   postmortemTitle: string;
+  // Wireshark Display Filter Bar
+  filterPlaceholder: string;
+  clearFilter: string;
+  noMatchingPackets: string;
 }
 
 const EN: TranslationStrings = {
@@ -162,6 +166,9 @@ const EN: TranslationStrings = {
   resolved: 'RESOLVED',
   wrongDiagnosis: 'Not quite — click the red failing packet to inspect its headers in X-Ray.',
   postmortemTitle: 'Engineering Post-Mortem',
+  filterPlaceholder: 'Apply a display filter... (e.g. tcp && size>100, dns, error, src:192.168.1.42)',
+  clearFilter: 'Clear filter',
+  noMatchingPackets: 'No packets match filter',
 };
 
 export const TRANSLATIONS: Record<LanguageCode, Partial<TranslationStrings>> = {
