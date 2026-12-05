@@ -71,7 +71,8 @@ export interface InitialSimulationOptions {
 }
 
 export function useSimulation(
-  initialOptions: InitialSimulationOptions = {}
+  initialOptions: InitialSimulationOptions = {},
+  protocolOverride: ProtocolDefinition | null = null
 ): SimulationState {
   const [selectedProtocolId, setSelectedProtocolId] = useState<string>(
     initialOptions.protocolId ?? PROTOCOLS[0].id
@@ -118,10 +119,27 @@ export function useSimulation(
   );
 
   // Dynamically apply DNS Cache, TLS 0-RTT, and URL/Method/Status composer
+  // (or run an active Outage Challenge capture directly when protocolOverride is supplied)
   const protocol = useMemo(
-    () => applyLabConfig(baseProtocol, labConfig),
-    [baseProtocol, labConfig]
+    () => protocolOverride ?? applyLabConfig(baseProtocol, labConfig),
+    [protocolOverride, baseProtocol, labConfig]
   );
+
+  // Reset playback cleanly whenever switching into/out of a DEBUG outage capture
+  const overrideId = protocolOverride?.id ?? null;
+  const prevOverrideIdRef = useRef<string | null>(overrideId);
+  useEffect(() => {
+    if (prevOverrideIdRef.current !== overrideId) {
+      prevOverrideIdRef.current = overrideId;
+      clearRetransmitTimer();
+      setIsPlaying(false);
+      setHasStarted(false);
+      setCurrentStepIndex(0);
+      setCurrentPacketIndex(0);
+      setDropPhase('idle');
+      setDroppedPacketIndices([]);
+    }
+  }, [overrideId, clearRetransmitTimer]);
 
   // Flatten all packets across steps for deterministic navigation
   const flatPackets = useMemo<FlatPacketEntry[]>(() => {

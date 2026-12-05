@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { GitCommitHorizontal, Keyboard, Network, Trophy, X } from 'lucide-react';
+import { Bug, GitCommitHorizontal, Keyboard, Network, Trophy, X } from 'lucide-react';
 import { TopBar, type AppTheme } from './components/TopBar';
 import { ProtocolSidebar } from './components/ProtocolSidebar';
 import { NetworkTopology } from './components/NetworkTopology';
 import { SequenceDiagram } from './components/SequenceDiagram';
 import { RaceView } from './components/RaceView';
+import {
+  IncidentSelectorBar,
+  OutageInspector,
+} from './components/OutagePanel';
 import {
   LabTogglesStrip,
   RequestComposerBar,
@@ -25,6 +29,8 @@ import {
   type FlatPacketEntry,
 } from './hooks/useSimulation';
 import { useCompletedProtocols } from './hooks/useCompletedProtocols';
+import { useSolvedChallenges } from './hooks/useSolvedChallenges';
+import { OUTAGE_CHALLENGES } from './data/challenges';
 import {
   parseUrlHashState,
   syncUrlHash,
@@ -72,14 +78,28 @@ const SHORTCUTS = [
 export default function App() {
   const { t } = useI18n();
   const initialUrlState = useMemo(() => parseUrlHashState(), []);
-  const sim = useSimulation({
-    protocolId: initialUrlState.protocolId,
-    faultMode: initialUrlState.faultMode,
-    labConfig: initialUrlState.labConfig,
-  });
   const [viewMode, setViewMode] = useState<StageViewMode>(
     initialUrlState.viewMode
   );
+  const [activeChallengeId, setActiveChallengeId] = useState<string>(
+    OUTAGE_CHALLENGES[0].id
+  );
+  const activeChallenge = useMemo(
+    () =>
+      OUTAGE_CHALLENGES.find((c) => c.id === activeChallengeId) ??
+      OUTAGE_CHALLENGES[0],
+    [activeChallengeId]
+  );
+
+  const sim = useSimulation(
+    {
+      protocolId: initialUrlState.protocolId,
+      faultMode: initialUrlState.faultMode,
+      labConfig: initialUrlState.labConfig,
+    },
+    viewMode === 'debug' ? activeChallenge.protocol : null
+  );
+  const { solvedIds, solvedCount, markSolved } = useSolvedChallenges();
   const [inspectedPacket, setInspectedPacket] =
     useState<PacketDefinition | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
@@ -95,10 +115,10 @@ export default function App() {
 
   // Automatically mark the active protocol completed once playback/stepping reaches its final frame
   useEffect(() => {
-    if (sim.hasStarted && sim.isComplete && sim.totalPackets > 0) {
+    if (viewMode !== 'debug' && sim.hasStarted && sim.isComplete && sim.totalPackets > 0) {
       markCompleted(sim.selectedProtocolId);
     }
-  }, [sim.hasStarted, sim.isComplete, sim.totalPackets, sim.selectedProtocolId, markCompleted]);
+  }, [viewMode, sim.hasStarted, sim.isComplete, sim.totalPackets, sim.selectedProtocolId, markCompleted]);
 
   // Apply theme to <html>
   useEffect(() => {
@@ -345,6 +365,28 @@ export default function App() {
                     <Trophy className="w-3.5 h-3.5" />
                     <span>{t('viewRace')}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('debug')}
+                    className={`px-2 sm:px-2.5 py-1 rounded-md text-[10.5px] font-mono font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      viewMode === 'debug'
+                        ? 'bg-red-500/15 text-red-300 border border-red-400/50'
+                        : 'text-slate-500 hover:text-slate-300 border border-transparent'
+                    }`}
+                  >
+                    <Bug className="w-3.5 h-3.5" />
+                    <span>{t('viewDebug')}</span>
+                    <span
+                      dir="ltr"
+                      className={`text-[9px] px-1 py-0.2 rounded ${
+                        solvedCount === OUTAGE_CHALLENGES.length
+                          ? 'bg-emerald-400/20 text-emerald-300'
+                          : 'bg-[var(--bg-canvas)] text-slate-400'
+                      }`}
+                    >
+                      {solvedCount}/{OUTAGE_CHALLENGES.length}
+                    </span>
+                  </button>
                 </div>
 
                 {/* Live / Fault Status Pill */}
@@ -376,7 +418,7 @@ export default function App() {
 
               {/* Lab Controls Strip (DNS Cache & TLS 0-RTT) + Legend */}
               <div className="flex items-center gap-2">
-                {viewMode !== 'race' && (
+                {viewMode !== 'race' && viewMode !== 'debug' && (
                   <LabTogglesStrip
                     protocolId={sim.protocol.id}
                     labConfig={sim.labConfig}
@@ -400,17 +442,25 @@ export default function App() {
               </div>
             </div>
 
-            {/* Interactive URL / Request Composer Bar */}
-            {viewMode !== 'race' && (
-              <RequestComposerBar
-                protocol={sim.protocol}
-                labConfig={sim.labConfig}
-                onUpdateLabConfig={sim.updateLabConfig}
+            {/* Interactive URL / Request Composer Bar OR Debug Incident Selector */}
+            {viewMode === 'debug' ? (
+              <IncidentSelectorBar
+                activeChallengeId={activeChallengeId}
+                solvedIds={solvedIds}
+                onSelectChallenge={setActiveChallengeId}
               />
+            ) : (
+              viewMode !== 'race' && (
+                <RequestComposerBar
+                  protocol={sim.protocol}
+                  labConfig={sim.labConfig}
+                  onUpdateLabConfig={sim.updateLabConfig}
+                />
+              )
             )}
 
             {/* Active Stage View */}
-            {viewMode === 'network' ? (
+            {viewMode === 'network' || viewMode === 'debug' ? (
               <NetworkTopology
                 protocol={sim.protocol}
                 packetLog={sim.packetLog}
@@ -461,16 +511,24 @@ export default function App() {
           />
         </main>
 
-        {/* 5. Desktop Right Sidebar (Step Details) */}
+        {/* 5. Desktop Right Sidebar (Step Details OR Forensic Outage Inspector) */}
         <div className="hidden lg:flex h-full shrink-0">
-          <StepInspector
-            protocol={sim.protocol}
-            step={sim.activeStep}
-            stepIndex={sim.currentStepIndex}
-            totalSteps={sim.totalSteps}
-            activePacket={sim.activePacket}
-            currentPacketIndexInStep={sim.currentPacketIndex}
-          />
+          {viewMode === 'debug' ? (
+            <OutageInspector
+              challenge={activeChallenge}
+              isSolved={solvedIds.has(activeChallenge.id)}
+              onMarkSolved={markSolved}
+            />
+          ) : (
+            <StepInspector
+              protocol={sim.protocol}
+              step={sim.activeStep}
+              stepIndex={sim.currentStepIndex}
+              totalSteps={sim.totalSteps}
+              activePacket={sim.activePacket}
+              currentPacketIndexInStep={sim.currentPacketIndex}
+            />
+          )}
         </div>
       </div>
 
@@ -532,15 +590,24 @@ export default function App() {
               onClick={(e) => e.stopPropagation()}
               className="h-full"
             >
-              <StepInspector
-                protocol={sim.protocol}
-                step={sim.activeStep}
-                stepIndex={sim.currentStepIndex}
-                totalSteps={sim.totalSteps}
-                activePacket={sim.activePacket}
-                currentPacketIndexInStep={sim.currentPacketIndex}
-                onCloseMobile={() => setMobileInspectorOpen(false)}
-              />
+              {viewMode === 'debug' ? (
+                <OutageInspector
+                  challenge={activeChallenge}
+                  isSolved={solvedIds.has(activeChallenge.id)}
+                  onMarkSolved={markSolved}
+                  onCloseMobile={() => setMobileInspectorOpen(false)}
+                />
+              ) : (
+                <StepInspector
+                  protocol={sim.protocol}
+                  step={sim.activeStep}
+                  stepIndex={sim.currentStepIndex}
+                  totalSteps={sim.totalSteps}
+                  activePacket={sim.activePacket}
+                  currentPacketIndexInStep={sim.currentPacketIndex}
+                  onCloseMobile={() => setMobileInspectorOpen(false)}
+                />
+              )}
             </motion.div>
           </motion.div>
         )}

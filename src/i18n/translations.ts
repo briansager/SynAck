@@ -35,6 +35,7 @@ export interface TranslationStrings {
   viewNetwork: string;
   viewSequence: string;
   viewRace: string;
+  viewDebug: string;
   statusLive: string;
   statusComplete: string;
   statusStandby: string;
@@ -73,6 +74,14 @@ export interface TranslationStrings {
   encapsulatedOsi: string;
   payloadHexDump: string;
   shortcutsTitle: string;
+  incidentTicket: string;
+  showHint: string;
+  hideHint: string;
+  rootCauseTitle: string;
+  submitDiagnosis: string;
+  resolved: string;
+  wrongDiagnosis: string;
+  postmortemTitle: string;
 }
 
 const EN: TranslationStrings = {
@@ -106,6 +115,7 @@ const EN: TranslationStrings = {
   viewNetwork: 'NETWORK',
   viewSequence: 'SEQUENCE',
   viewRace: 'RACE',
+  viewDebug: 'DEBUG',
   statusLive: 'LIVE TRACE',
   statusComplete: 'COMPLETE',
   statusStandby: 'STANDBY',
@@ -142,6 +152,14 @@ const EN: TranslationStrings = {
   encapsulatedOsi: 'Encapsulated OSI Stack',
   payloadHexDump: 'Payload Hex / ASCII Dump',
   shortcutsTitle: 'Shortcuts',
+  incidentTicket: 'Incident Ticket',
+  showHint: 'Show Hint',
+  hideHint: 'Hide Hint',
+  rootCauseTitle: 'Root Cause Diagnosis',
+  submitDiagnosis: 'Submit Diagnosis',
+  resolved: 'RESOLVED',
+  wrongDiagnosis: 'Not quite — click the red failing packet to inspect its headers in X-Ray.',
+  postmortemTitle: 'Engineering Post-Mortem',
 };
 
 export const TRANSLATIONS: Record<LanguageCode, Partial<TranslationStrings>> = {

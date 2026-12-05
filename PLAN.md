@@ -83,3 +83,7 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 ### Milestone 13: Sidebar Progress Checkmarks & Polish
 - Added `src/hooks/useCompletedProtocols.ts` persisting completed protocol IDs in `localStorage` (`synack_completed_protocols`), automatically marking protocols completed when the final frame is reached during playback or stepping.
 - Added uncompleted rings (`○`), animated emerald checkmark badges (`✓`), an `X / 39` exploration progress bar, and an unobtrusive progress reset button in `ProtocolSidebar.tsx` wired through `useI18n()`.
+
+### Milestone 14: "Debug the Outage" Challenge Mode
+- Created 5 forensic incident captures in `src/data/challenges.ts` (**Expired TLS Certificate**, **Firewall Drop on Port 443**, **DNS NXDOMAIN**, **TCP Reset Loop**, **BGP Route Leak**) with authentic failing `L2`–`L7` headers and `localStorage` persistence (`synack_solved_challenges`).
+- Added a **`DEBUG`** stage mode toggle (`X/5` badge) running captures natively on `NetworkTopology`, `PacketFlowPanel`, and `PacketXRayModal`, paired with `IncidentSelectorBar` and `OutageInspector` (Ticket, collapsible X-Ray Hint, Root Cause diagnosis quiz with chime/shake feedback, and Engineering Post-Mortem).

@@ -7,7 +7,7 @@ import {
   type LabConfig,
 } from './applyLabConfig';
 
-export type StageViewMode = 'network' | 'sequence' | 'race';
+export type StageViewMode = 'network' | 'sequence' | 'race' | 'debug';
 
 export interface UrlSyncState {
   protocolId: string;
@@ -16,7 +16,7 @@ export interface UrlSyncState {
   labConfig: LabConfig;
 }
 
-const VALID_VIEWS = new Set<StageViewMode>(['network', 'sequence', 'race']);
+const VALID_VIEWS = new Set<StageViewMode>(['network', 'sequence', 'race', 'debug']);
 const VALID_METHODS = new Set<HttpMethod>(['GET', 'POST', 'DELETE']);
 const VALID_STATUSES = new Set<HttpStatusCode>([200, 404, 500]);
 
