@@ -34,14 +34,21 @@ interface NetworkTopologyProps {
 type CameraMode = 'cinematic' | 'full';
 
 const VIEW_WIDTH = 1220;
-const VIEW_HEIGHT = 440;
-const ICON_SCALE = 2.08;
+const VIEW_HEIGHT = 480;
+const ICON_SCALE = 2.02;
 
 type CableStyle = 'lan' | 'fiber' | 'backbone' | 'udp' | 'p2p';
 
 interface CableMeta {
   style: CableStyle;
   label: string;
+  /** Perpendicular curve bend in px (positive = downward arch, negative = upward arch, 0 = straight diagonal) */
+  bend: number;
+}
+
+interface Pt {
+  x: number;
+  y: number;
 }
 
 function resolveIsometricKind(
@@ -68,36 +75,84 @@ function classifyCable(
   const icons = [fromNode.icon, toNode.icon];
 
   if (protocolId === 'webrtc' && pair.includes('peerA') && pair.includes('peerB')) {
-    return { style: 'p2p', label: 'P2P • ICE / SRTP' };
+    return { style: 'p2p', label: 'P2P • ICE / SRTP', bend: 64 };
   }
   if (pair.includes('stun')) {
-    return { style: 'udp', label: 'STUN • UDP/19302' };
+    return { style: 'udp', label: 'STUN • UDP/19302', bend: 0 };
   }
   if (pair.includes('signal')) {
-    return { style: 'fiber', label: 'WSS • Signaling' };
+    return { style: 'fiber', label: 'WSS • Signaling', bend: -14 };
   }
   if (icons.includes('dns') || pair.includes('resolver')) {
     if (pair.includes('client')) {
-      return { style: 'udp', label: 'UDP/53 • Stub' };
+      return { style: 'udp', label: 'UDP/53 • Stub', bend: 0 };
     }
-    return { style: 'udp', label: 'UDP/53 • Anycast' };
+    return { style: 'udp', label: 'UDP/53 • Anycast', bend: 0 };
   }
   if (icons.includes('client') && icons.includes('router')) {
     if (protocolId === 'quic') {
-      return { style: 'lan', label: 'Wi-Fi / 5G • UDP' };
+      return { style: 'lan', label: 'Wi-Fi / 5G • UDP', bend: -12 };
     }
-    return { style: 'lan', label: 'LAN • 1Gbps Cat6' };
+    return { style: 'lan', label: 'LAN • 1Gbps Cat6', bend: 0 };
   }
   if (icons.includes('router') && icons.includes('internet')) {
-    return { style: 'fiber', label: 'WAN • Fiber' };
+    return { style: 'fiber', label: 'WAN • Fiber', bend: -14 };
   }
   if (icons.includes('internet') && icons.includes('server')) {
-    return { style: 'backbone', label: '10GbE • Fiber' };
+    return { style: 'backbone', label: '10GbE • Fiber', bend: -16 };
   }
   if (icons.includes('router') && icons.includes('server')) {
-    return { style: 'fiber', label: 'WAN • 10GbE Fiber' };
+    return { style: 'fiber', label: 'WAN • 10GbE Fiber', bend: -14 };
   }
-  return { style: 'fiber', label: 'WAN • Routed' };
+  return { style: 'fiber', label: 'WAN • Routed', bend: 0 };
+}
+
+/**
+ * Compute consistent quadratic Bezier control point & "upward" unit normal
+ * for a cable between p1 and p2 (ordered left-to-right for deterministic curve direction).
+ */
+function getCableCurve(p1: Pt, p2: Pt, bend: number) {
+  const a = p1.x <= p2.x ? p1 : p2;
+  const b = p1.x <= p2.x ? p2 : p1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+
+  // Unit vector pointing "upward" (negative y) perpendicular to left-to-right chord
+  const upNx = dy / len;
+  const upNy = -dx / len;
+
+  const midX = (a.x + b.x) / 2;
+  const midY = (a.y + b.y) / 2;
+
+  // Positive bend arches downward (-upN), negative bend arches upward (+upN)
+  const ctrl: Pt = {
+    x: midX - upNx * bend,
+    y: midY - upNy * bend,
+  };
+
+  return { a, b, ctrl, upNx, upNy, len };
+}
+
+function evalQuad(p0: Pt, ctrl: Pt, p1: Pt, t: number): Pt {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * p0.x + 2 * mt * t * ctrl.x + t * t * p1.x,
+    y: mt * mt * p0.y + 2 * mt * t * ctrl.y + t * t * p1.y,
+  };
+}
+
+function evalQuadUpNormal(p0: Pt, ctrl: Pt, p1: Pt, t: number): Pt {
+  const mt = 1 - t;
+  let tx = 2 * mt * (ctrl.x - p0.x) + 2 * t * (p1.x - ctrl.x);
+  let ty = 2 * mt * (ctrl.y - p0.y) + 2 * t * (p1.y - ctrl.y);
+  // Orient tangent left-to-right so normal always points consistently "above" the cable
+  if (tx < 0) {
+    tx = -tx;
+    ty = -ty;
+  }
+  const len = Math.hypot(tx, ty) || 1;
+  return { x: ty / len, y: -tx / len };
 }
 
 export function NetworkTopology({
@@ -113,40 +168,40 @@ export function NetworkTopology({
 }: NetworkTopologyProps) {
   const [cameraMode, setCameraMode] = useState<CameraMode>('cinematic');
 
-  // Spread nodes across the full 1220px canvas width
+  // Spread nodes organically across 2D canvas with generous top/bottom/side safe zones
   const nodePositions = useMemo(() => {
     const xs = protocol.nodes.map((n) => n.x);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const spanX = Math.max(0.01, maxX - minX);
 
-    const leftPad = 82;
-    const rightAnchor = 990;
+    const leftPad = 104;
+    const rightAnchor = protocol.id === 'dns' ? 980 : 1080;
     const usableW = rightAnchor - leftPad;
 
     const map = new Map<string, { node: TopologyNode; cx: number; cy: number }>();
     protocol.nodes.forEach((node) => {
       const normX = (node.x - minX) / spanX;
       const cx = Math.round(leftPad + normX * usableW);
-      const cy = Math.round(28 + node.y * 378);
+      const cy = Math.round(64 + node.y * 320);
       map.set(node.id, { node, cx, cy });
     });
     return map;
-  }, [protocol.nodes]);
+  }, [protocol.nodes, protocol.id]);
 
-  const hasRightHorizontalLink = useMemo(() => {
-    const set = new Set<string>();
+  // Lookup cable metadata for any undirected pair
+  const cableLookup = useMemo(() => {
+    const map = new Map<string, CableMeta>();
     protocol.links.forEach((link) => {
       const a = nodePositions.get(link.from);
       const b = nodePositions.get(link.to);
       if (!a || !b) return;
-      if (Math.abs(a.cy - b.cy) < 42) {
-        if (b.cx > a.cx) set.add(link.from);
-        if (a.cx > b.cx) set.add(link.to);
-      }
+      const meta = classifyCable(a.node, b.node, protocol.id);
+      map.set(`${link.from}->${link.to}`, meta);
+      map.set(`${link.to}->${link.from}`, meta);
     });
-    return set;
-  }, [protocol.links, nodePositions]);
+    return map;
+  }, [protocol.links, protocol.id, nodePositions]);
 
   // Progressive Discovery: compute currently discovered nodes & links
   const { discoveredNodeIds, discoveredEdgeSet } = useMemo(() => {
@@ -169,12 +224,10 @@ export function NetworkTopology({
       nodes.add(startNodeId);
     }
 
-    // At initial / reset state before Play or Step, only the starting device is revealed
     if (!hasStarted) {
       return { discoveredNodeIds: nodes, discoveredEdgeSet: edges };
     }
 
-    // Reveal all nodes & links traversed by packets up to the current point
     packetLog.forEach((entry) => {
       const route = [
         entry.packet.from,
@@ -191,7 +244,11 @@ export function NetworkTopology({
     return { discoveredNodeIds: nodes, discoveredEdgeSet: edges };
   }, [cameraMode, protocol.nodes, protocol.links, protocol.steps, hasStarted, packetLog]);
 
-  // Cinematic Dynamic Camera: compute smooth pan & zoom transform for discovered bounding box
+  // Helper: DNS right-column stacked servers use right-side labels; all other nodes center underneath
+  const useRightLabel = (node: TopologyNode) =>
+    protocol.id === 'dns' && (node.id === 'root' || node.id === 'tld' || node.id === 'auth');
+
+  // Cinematic Dynamic Camera with generous safe-zone padding & true vertical/horizontal centering
   const cameraTransform = useMemo(() => {
     if (
       cameraMode === 'full' ||
@@ -208,34 +265,34 @@ export function NetworkTopology({
     discoveredNodeIds.forEach((id) => {
       const pos = nodePositions.get(id);
       if (!pos) return;
-      const centerUnder = hasRightHorizontalLink.has(id);
-      minX = Math.min(minX, pos.cx - 82);
-      maxX = Math.max(maxX, pos.cx + (centerUnder ? 86 : 196));
-      minY = Math.min(minY, pos.cy - 74);
-      maxY = Math.max(maxY, pos.cy + (centerUnder ? 114 : 56));
+      const rightSide = useRightLabel(pos.node);
+      // Generous safe-zone padding: Top 110px, Bottom 115px, Left/Right 140px
+      minX = Math.min(minX, pos.cx - 140);
+      maxX = Math.max(maxX, pos.cx + (rightSide ? 210 : 140));
+      minY = Math.min(minY, pos.cy - 110);
+      maxY = Math.max(maxY, pos.cy + 115);
     });
 
     if (!Number.isFinite(minX)) {
       return { x: 0, y: 0, scale: 1 };
     }
 
-    const padX = discoveredNodeIds.size === 1 ? 90 : 72;
-    const padY = discoveredNodeIds.size === 1 ? 56 : 44;
-    const boxW = maxX - minX + padX * 2;
-    const boxH = maxY - minY + padY * 2;
+    const boxW = Math.max(240, maxX - minX);
+    const boxH = Math.max(220, maxY - minY);
 
-    const maxZoom = discoveredNodeIds.size === 1 ? 1.72 : 1.55;
+    const maxZoom = discoveredNodeIds.size === 1 ? 1.55 : 1.42;
     const rawScale = Math.min(VIEW_WIDTH / boxW, VIEW_HEIGHT / boxH);
     const scale = Math.max(1, Math.min(maxZoom, rawScale));
 
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 
+    // True vertical & horizontal centering inside the SVG viewport
     const x = Math.round(VIEW_WIDTH / 2 - centerX * scale);
     const y = Math.round(VIEW_HEIGHT / 2 - centerY * scale);
 
     return { x, y, scale };
-  }, [cameraMode, discoveredNodeIds, protocol.nodes.length, nodePositions, hasRightHorizontalLink]);
+  }, [cameraMode, discoveredNodeIds, protocol.nodes.length, nodePositions, protocol.id]);
 
   const activeRoute = useMemo(() => {
     if (!activePacket) return [];
@@ -263,69 +320,72 @@ export function NetworkTopology({
     ? PROTOCOL_ACCENTS[activePacket.protocol]
     : PROTOCOL_ACCENTS[protocol.accent];
 
-  // Build traveling packet path: clamped outside icon edges & elevated -28px above cables
+  // Sample traveling packet positions cleanly along angled & curved Bezier cables
+  // with perpendicular upward offset (+26px) so packets never overlap cables or cable labels
   const travelData = useMemo(() => {
     if (activeRoute.length < 2) return null;
-    const rawPts = activeRoute
-      .map((id) => nodePositions.get(id))
-      .filter((p): p is { node: TopologyNode; cx: number; cy: number } => Boolean(p));
 
-    if (rawPts.length < 2) return null;
+    const sampledPts: Pt[] = [];
+    const segCount = activeRoute.length - 1;
 
-    const pts = rawPts.map((p) => ({ cx: p.cx, cy: p.cy }));
-    const first = pts[0];
-    const second = pts[1];
-    const startDx = second.cx - first.cx;
-    const startDy = second.cy - first.cy;
-    const startLen = Math.hypot(startDx, startDy);
-    const startTrim = startLen > 0 ? Math.min(0.2, 46 / startLen) : 0.15;
-    pts[0] = {
-      cx: first.cx + startDx * startTrim,
-      cy: first.cy + startDy * startTrim,
-    };
+    for (let s = 0; s < segCount; s++) {
+      const fromPos = nodePositions.get(activeRoute[s]);
+      const toPos = nodePositions.get(activeRoute[s + 1]);
+      if (!fromPos || !toPos) continue;
 
-    const lastIdx = pts.length - 1;
-    const prev = pts[lastIdx - 1];
-    const last = pts[lastIdx];
-    const endDx = last.cx - prev.cx;
-    const endDy = last.cy - prev.cy;
-    const endLen = Math.hypot(endDx, endDy);
-    const endTrim = endLen > 0 ? Math.min(0.2, 46 / endLen) : 0.15;
-    pts[lastIdx] = {
-      cx: last.cx - endDx * endTrim,
-      cy: last.cy - endDy * endTrim,
-    };
+      const pStart: Pt = { x: fromPos.cx, y: fromPos.cy };
+      const pEnd: Pt = { x: toPos.cx, y: toPos.cy };
+      const meta = cableLookup.get(`${activeRoute[s]}->${activeRoute[s + 1]}`) ?? {
+        style: 'fiber',
+        label: '',
+        bend: 0,
+      };
+      const { ctrl } = getCableCurve(pStart, pEnd, meta.bend);
 
-    const elevatedPts = pts.map((p) => ({
-      cx: p.cx,
-      cy: p.cy - 28,
-    }));
+      const tStart = s === 0 ? 0.16 : 0.0;
+      const tEnd = s === segCount - 1 ? 0.84 : 1.0;
+      const steps = meta.bend !== 0 ? 5 : 2;
+
+      for (let i = 0; i <= steps; i++) {
+        // Avoid duplicating junction vertex between segments
+        if (s > 0 && i === 0) continue;
+        const t = tStart + ((tEnd - tStart) * i) / steps;
+        const pt = evalQuad(pStart, ctrl, pEnd, t);
+        const upN = evalQuadUpNormal(pStart, ctrl, pEnd, t);
+        sampledPts.push({
+          x: Math.round(pt.x + upN.x * 26),
+          y: Math.round(pt.y + upN.y * 26),
+        });
+      }
+    }
+
+    if (sampledPts.length < 2) return null;
 
     const dists: number[] = [0];
     let totalDist = 0;
-    for (let i = 1; i < elevatedPts.length; i++) {
+    for (let i = 1; i < sampledPts.length; i++) {
       totalDist += Math.hypot(
-        elevatedPts[i].cx - elevatedPts[i - 1].cx,
-        elevatedPts[i].cy - elevatedPts[i - 1].cy
+        sampledPts[i].x - sampledPts[i - 1].x,
+        sampledPts[i].y - sampledPts[i - 1].y
       );
       dists.push(totalDist);
     }
 
     const halfDist = totalDist / 2;
-    let midX = (elevatedPts[0].cx + elevatedPts[elevatedPts.length - 1].cx) / 2;
-    let midY = (elevatedPts[0].cy + elevatedPts[elevatedPts.length - 1].cy) / 2;
-    const halfPts: { cx: number; cy: number }[] = [elevatedPts[0]];
+    let midX = (sampledPts[0].x + sampledPts[sampledPts.length - 1].x) / 2;
+    let midY = (sampledPts[0].y + sampledPts[sampledPts.length - 1].y) / 2;
+    const halfPts: Pt[] = [sampledPts[0]];
 
-    for (let i = 1; i < elevatedPts.length; i++) {
+    for (let i = 1; i < sampledPts.length; i++) {
       if (dists[i] >= halfDist) {
         const segLen = dists[i] - dists[i - 1];
         const t = segLen > 0 ? (halfDist - dists[i - 1]) / segLen : 0.5;
-        midX = elevatedPts[i - 1].cx + (elevatedPts[i].cx - elevatedPts[i - 1].cx) * t;
-        midY = elevatedPts[i - 1].cy + (elevatedPts[i].cy - elevatedPts[i - 1].cy) * t;
-        halfPts.push({ cx: midX, cy: midY });
+        midX = sampledPts[i - 1].x + (sampledPts[i].x - sampledPts[i - 1].x) * t;
+        midY = sampledPts[i - 1].y + (sampledPts[i].y - sampledPts[i - 1].y) * t;
+        halfPts.push({ x: midX, y: midY });
         break;
       } else {
-        halfPts.push(elevatedPts[i]);
+        halfPts.push(sampledPts[i]);
       }
     }
 
@@ -335,8 +395,8 @@ export function NetworkTopology({
     let halfTotal = 0;
     for (let i = 1; i < halfPts.length; i++) {
       halfTotal += Math.hypot(
-        halfPts[i].cx - halfPts[i - 1].cx,
-        halfPts[i].cy - halfPts[i - 1].cy
+        halfPts[i].x - halfPts[i - 1].x,
+        halfPts[i].y - halfPts[i - 1].y
       );
       halfDists.push(halfTotal);
     }
@@ -344,19 +404,19 @@ export function NetworkTopology({
 
     return {
       full: {
-        x: elevatedPts.map((p) => p.cx),
-        y: elevatedPts.map((p) => p.cy),
+        x: sampledPts.map((p) => p.x),
+        y: sampledPts.map((p) => p.y),
         times: fullTimes,
       },
       half: {
-        x: halfPts.map((p) => p.cx),
-        y: halfPts.map((p) => p.cy),
+        x: halfPts.map((p) => p.x),
+        y: halfPts.map((p) => p.y),
         times: halfTimes,
       },
       midX,
       midY,
     };
-  }, [activeRoute, nodePositions]);
+  }, [activeRoute, nodePositions, cableLookup]);
 
   const displayLabel = isDropped
     ? 'PACKET DROPPED'
@@ -415,7 +475,7 @@ export function NetworkTopology({
 
       {/* Subtle standby hint when zoomed in on starting node */}
       {cameraMode === 'cinematic' && !hasStarted && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[var(--bg-panel)]/90 border border-[var(--border-subtle)] text-[10.5px] font-mono text-slate-400 backdrop-blur-sm pointer-events-none select-none">
+        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[var(--bg-panel)]/90 border border-[var(--border-subtle)] text-[10.5px] font-mono text-slate-400 backdrop-blur-sm pointer-events-none select-none">
           Press <span className="text-sky-400 font-semibold">Play</span> or{' '}
           <span className="text-sky-400 font-semibold">Step</span> to discover the network path
         </div>
@@ -423,7 +483,7 @@ export function NetworkTopology({
 
       <svg
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        className="w-full h-full max-h-[490px]"
+        className="w-full h-full max-h-[500px]"
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={`${protocol.name} network topology diagram`}
@@ -462,36 +522,35 @@ export function NetworkTopology({
             ease: [0.22, 1, 0.36, 1],
           }}
         >
-          {/* 1. Progressive Cisco Packet Tracer–Style Cables + Port LEDs + Midpoint Labels */}
+          {/* 1. Angled & Curved Packet Tracer Cables + Port LEDs + Perpendicular Midpoint Labels */}
           <g>
             {protocol.links.map((link) => {
-              const p1 = nodePositions.get(link.from);
-              const p2 = nodePositions.get(link.to);
-              if (!p1 || !p2) return null;
+              const p1Node = nodePositions.get(link.from);
+              const p2Node = nodePositions.get(link.to);
+              if (!p1Node || !p2Node) return null;
 
               const isDiscovered = discoveredEdgeSet.has(`${link.from}->${link.to}`);
               if (!isDiscovered) return null;
 
               const isLinkActive = activeEdgeSet.has(`${link.from}->${link.to}`);
-              const cable = classifyCable(p1.node, p2.node, protocol.id);
+              const cable = classifyCable(p1Node.node, p2Node.node, protocol.id);
 
-              const dx = p2.cx - p1.cx;
-              const dy = p2.cy - p1.cy;
-              const len = Math.hypot(dx, dy) || 1;
-              const ux = dx / len;
-              const uy = dy / len;
+              const p1: Pt = { x: p1Node.cx, y: p1Node.cy };
+              const p2: Pt = { x: p2Node.cx, y: p2Node.cy };
+              const { a, b, ctrl, len } = getCableCurve(p1, p2, cable.bend);
 
-              const portOffset = 43;
-              const port1X = p1.cx + ux * portOffset;
-              const port1Y = p1.cy + uy * portOffset;
-              const port2X = p2.cx - ux * portOffset;
-              const port2Y = p2.cy - uy * portOffset;
+              const pathD = `M ${a.x} ${a.y} Q ${ctrl.x} ${ctrl.y} ${b.x} ${b.y}`;
 
-              const isVertical = Math.abs(dx) < 35;
-              const midX = (p1.cx + p2.cx) / 2;
-              const midY = (p1.cy + p2.cy) / 2;
-              const labelX = isVertical ? midX - 58 : midX;
-              const labelY = isVertical ? midY : midY + 16;
+              // Endpoint port LEDs along the exact curve outside each device icon
+              const portT = Math.min(0.2, 44 / len);
+              const port1 = evalQuad(a, ctrl, b, portT);
+              const port2 = evalQuad(a, ctrl, b, 1 - portT);
+
+              // Cable label on the opposite (downward) perpendicular side of the curve midpoint
+              const midPt = evalQuad(a, ctrl, b, 0.5);
+              const upN = evalQuadUpNormal(a, ctrl, b, 0.5);
+              const labelX = midPt.x - upN.x * 18;
+              const labelY = midPt.y - upN.y * 18;
               const labelW = Math.max(76, cable.label.length * 6.2 + 16);
 
               const coreColor =
@@ -514,14 +573,12 @@ export function NetworkTopology({
                   {(cable.style === 'fiber' ||
                     cable.style === 'backbone' ||
                     cable.style === 'lan') && (
-                    <motion.line
-                      x1={p1.cx}
-                      y1={p1.cy}
-                      x2={p2.cx}
-                      y2={p2.cy}
+                    <motion.path
+                      d={pathD}
+                      fill="none"
                       initial={cameraMode === 'cinematic' ? { pathLength: 0 } : false}
                       animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.45, ease: 'easeOut' }}
+                      transition={{ duration: 0.48, ease: 'easeOut' }}
                       stroke={isLinkActive ? activeAccent.color : 'var(--svg-track-idle)'}
                       strokeOpacity={isLinkActive ? 0.25 : 0.95}
                       strokeWidth={cable.style === 'backbone' ? 7 : 5.5}
@@ -529,16 +586,14 @@ export function NetworkTopology({
                     />
                   )}
 
-                  {/* Secondary Inner Rail */}
+                  {/* Secondary Inner Fiber Rail */}
                   {(cable.style === 'fiber' || cable.style === 'backbone') && (
-                    <motion.line
-                      x1={p1.cx}
-                      y1={p1.cy}
-                      x2={p2.cx}
-                      y2={p2.cy}
+                    <motion.path
+                      d={pathD}
+                      fill="none"
                       initial={cameraMode === 'cinematic' ? { pathLength: 0 } : false}
                       animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.45, ease: 'easeOut' }}
+                      transition={{ duration: 0.48, ease: 'easeOut' }}
                       stroke="var(--bg-canvas)"
                       strokeOpacity="0.65"
                       strokeWidth="2.4"
@@ -546,11 +601,9 @@ export function NetworkTopology({
                   )}
 
                   {/* Primary Signal Core */}
-                  <line
-                    x1={p1.cx}
-                    y1={p1.cy}
-                    x2={p2.cx}
-                    y2={p2.cy}
+                  <path
+                    d={pathD}
+                    fill="none"
                     stroke={coreColor}
                     strokeWidth={isLinkActive ? 2.2 : 1.5}
                     strokeDasharray={
@@ -570,38 +623,38 @@ export function NetworkTopology({
                   {/* Endpoint Port Status LEDs */}
                   <g>
                     <circle
-                      cx={port1X}
-                      cy={port1Y}
+                      cx={port1.x}
+                      cy={port1.y}
                       r={isLinkActive ? 4 : 3}
                       fill="var(--bg-canvas)"
                       stroke={ledColor}
                       strokeWidth="1.2"
                     />
                     <circle
-                      cx={port1X}
-                      cy={port1Y}
+                      cx={port1.x}
+                      cy={port1.y}
                       r={isLinkActive ? 2.1 : 1.3}
                       fill={ledColor}
                       className={isLinkActive ? 'animate-led-pulse' : undefined}
                     />
                     <circle
-                      cx={port2X}
-                      cy={port2Y}
+                      cx={port2.x}
+                      cy={port2.y}
                       r={isLinkActive ? 4 : 3}
                       fill="var(--bg-canvas)"
                       stroke={ledColor}
                       strokeWidth="1.2"
                     />
                     <circle
-                      cx={port2X}
-                      cy={port2Y}
+                      cx={port2.x}
+                      cy={port2.y}
                       r={isLinkActive ? 2.1 : 1.3}
                       fill={ledColor}
                       className={isLinkActive ? 'animate-led-pulse' : undefined}
                     />
                   </g>
 
-                  {/* Cable Description Pill */}
+                  {/* Cable Description Pill (Opposite side from traveling packet pills) */}
                   <g transform={`translate(${labelX}, ${labelY})`}>
                     <rect
                       x={-labelW / 2}
@@ -634,7 +687,7 @@ export function NetworkTopology({
 
           {/* High Latency Jitter Badge above Active Link */}
           {faultMode === 'latency' && showActivePacket && travelData && (
-            <g transform={`translate(${travelData.midX}, ${travelData.midY - 28})`}>
+            <g transform={`translate(${travelData.midX}, ${travelData.midY - 26})`}>
               <rect
                 x="-58"
                 y="-11"
@@ -681,11 +734,11 @@ export function NetworkTopology({
                 isEndpoint || isTransit || (!hasStarted && cameraMode === 'cinematic');
               const deviceKind = resolveIsometricKind(protocol.id, node);
 
-              const centerUnder = hasRightHorizontalLink.has(node.id);
+              const rightSide = useRightLabel(node);
               const ipPillW = Math.max(82, node.ip.length * 6.4 + 14);
               const nameW = node.label.length * 7.4;
               const badgeW = isEndpoint ? 34 : 0;
-              const labelBlockW = Math.max(122, nameW + badgeW + 18, ipPillW + 16);
+              const labelBlockW = Math.max(124, nameW + badgeW + 18, ipPillW + 16);
 
               return (
                 <g key={`${protocol.id}-${node.id}`} transform={`translate(${pos.cx}, ${pos.cy})`}>
@@ -764,8 +817,8 @@ export function NetworkTopology({
                       />
                     </g>
 
-                    {/* Description Block: Centered Under Icon OR Right Side */}
-                    {centerUnder ? (
+                    {/* Description Block: Right Side for DNS Stacked Column, Centered Under Icon Everywhere Else */}
+                    {!rightSide ? (
                       <g transform="translate(0, 46)">
                         <rect
                           x={-labelBlockW / 2}

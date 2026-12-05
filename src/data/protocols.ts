@@ -242,8 +242,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '192.168.1.42',
         mac: MAC.client,
         icon: 'client',
-        x: 0.13,
-        y: 0.56,
+        x: 0.12,
+        y: 0.72,
       },
       {
         id: 'router',
@@ -262,8 +262,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: 'AS13335',
         mac: MAC.internet,
         icon: 'internet',
-        x: 0.57,
-        y: 0.56,
+        x: 0.56,
+        y: 0.44,
       },
       {
         id: 'dns',
@@ -272,7 +272,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '8.8.8.8',
         mac: MAC.dns,
         icon: 'dns',
-        x: 0.57,
+        x: 0.72,
         y: 0.2,
       },
       {
@@ -282,8 +282,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '93.184.216.34',
         mac: MAC.server,
         icon: 'server',
-        x: 0.85,
-        y: 0.56,
+        x: 0.84,
+        y: 0.68,
       },
     ],
     links: [
@@ -589,8 +589,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '192.168.1.42',
         mac: MAC.client,
         icon: 'client',
-        x: 0.13,
-        y: 0.56,
+        x: 0.12,
+        y: 0.72,
       },
       {
         id: 'router',
@@ -609,8 +609,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: 'AS13335',
         mac: MAC.internet,
         icon: 'internet',
-        x: 0.57,
-        y: 0.56,
+        x: 0.56,
+        y: 0.44,
       },
       {
         id: 'dns',
@@ -619,7 +619,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '1.1.1.1',
         mac: MAC.dns,
         icon: 'dns',
-        x: 0.57,
+        x: 0.72,
         y: 0.2,
       },
       {
@@ -629,8 +629,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '104.21.48.19',
         mac: MAC.server,
         icon: 'server',
-        x: 0.85,
-        y: 0.56,
+        x: 0.84,
+        y: 0.68,
       },
     ],
     links: [
@@ -1231,7 +1231,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.client,
         icon: 'client',
         x: 0.14,
-        y: 0.52,
+        y: 0.72,
       },
       {
         id: 'router',
@@ -1241,7 +1241,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.router,
         icon: 'router',
         x: 0.48,
-        y: 0.52,
+        y: 0.48,
       },
       {
         id: 'server',
@@ -1251,7 +1251,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.server,
         icon: 'server',
         x: 0.84,
-        y: 0.52,
+        y: 0.26,
       },
     ],
     links: [
@@ -1499,7 +1499,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.client,
         icon: 'client',
         x: 0.14,
-        y: 0.52,
+        y: 0.72,
       },
       {
         id: 'router',
@@ -1509,7 +1509,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.router,
         icon: 'router',
         x: 0.48,
-        y: 0.52,
+        y: 0.48,
       },
       {
         id: 'server',
@@ -1519,7 +1519,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.server,
         icon: 'server',
         x: 0.84,
-        y: 0.52,
+        y: 0.26,
       },
     ],
     links: [
@@ -1752,7 +1752,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.client,
         icon: 'client',
         x: 0.13,
-        y: 0.56,
+        y: 0.72,
       },
       {
         id: 'router',
@@ -1762,7 +1762,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.router,
         icon: 'router',
         x: 0.37,
-        y: 0.56,
+        y: 0.5,
       },
       {
         id: 'internet',
@@ -1772,7 +1772,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.internet,
         icon: 'internet',
         x: 0.62,
-        y: 0.56,
+        y: 0.3,
       },
       {
         id: 'server',
@@ -1782,7 +1782,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.server,
         icon: 'server',
         x: 0.86,
-        y: 0.56,
+        y: 0.44,
       },
     ],
     links: [
@@ -1987,7 +1987,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.client,
         icon: 'client',
         x: 0.14,
-        y: 0.54,
+        y: 0.68,
       },
       {
         id: 'signal',
@@ -1996,8 +1996,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '104.26.10.5',
         mac: MAC.router,
         icon: 'server',
-        x: 0.5,
-        y: 0.2,
+        x: 0.34,
+        y: 0.22,
       },
       {
         id: 'stun',
@@ -2006,8 +2006,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '142.250.82.127',
         mac: MAC.dns,
         icon: 'dns',
-        x: 0.5,
-        y: 0.86,
+        x: 0.66,
+        y: 0.22,
       },
       {
         id: 'peerB',
@@ -2016,8 +2016,8 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         ip: '10.0.0.19',
         mac: MAC.server,
         icon: 'client',
-        x: 0.86,
-        y: 0.54,
+        x: 0.84,
+        y: 0.68,
       },
     ],
     links: [
@@ -2331,7 +2331,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.client,
         icon: 'client',
         x: 0.14,
-        y: 0.52,
+        y: 0.72,
       },
       {
         id: 'router',
@@ -2341,7 +2341,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.router,
         icon: 'router',
         x: 0.48,
-        y: 0.52,
+        y: 0.48,
       },
       {
         id: 'server',
@@ -2351,7 +2351,7 @@ export const PROTOCOLS: ProtocolDefinition[] = [
         mac: MAC.server,
         icon: 'server',
         x: 0.84,
-        y: 0.52,
+        y: 0.26,
       },
     ],
     links: [
