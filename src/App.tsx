@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GitCommitHorizontal, Network } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { GitCommitHorizontal, Keyboard, Network, X } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { ProtocolSidebar } from './components/ProtocolSidebar';
 import { NetworkTopology } from './components/NetworkTopology';
@@ -19,24 +20,90 @@ import {
 
 type StageViewMode = 'network' | 'sequence';
 
+const SHORTCUTS = [
+  { keys: 'Space', desc: 'Play / Pause simulation' },
+  { keys: '→', desc: 'Step forward one packet' },
+  { keys: '←', desc: 'Step backward one packet' },
+  { keys: 'R', desc: 'Reset simulation' },
+  { keys: 'M', desc: 'Toggle Web Audio synth' },
+  { keys: 'Ctrl + K', desc: 'Open Command Palette' },
+  { keys: 'Esc', desc: 'Close modal or drawer' },
+];
+
 export default function App() {
   const sim = useSimulation('http');
   const [viewMode, setViewMode] = useState<StageViewMode>('network');
   const [inspectedPacket, setInspectedPacket] =
     useState<PacketDefinition | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [mobileProtocolsOpen, setMobileProtocolsOpen] = useState(false);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  // Global keyboard shortcuts (disabled when typing in inputs or Command Palette is open)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+K / Cmd+K always toggles Command Palette
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      // Escape closes any open overlay / drawer
+      if (e.key === 'Escape') {
+        if (isPaletteOpen) setIsPaletteOpen(false);
+        if (inspectedPacket) setInspectedPacket(null);
+        if (showShortcuts) setShowShortcuts(false);
+        if (mobileProtocolsOpen) setMobileProtocolsOpen(false);
+        if (mobileInspectorOpen) setMobileInspectorOpen(false);
+        return;
+      }
+
+      // Ignore shortcuts while Command Palette is open or typing in an input
+      if (isPaletteOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === ' ') {
+        e.preventDefault();
+        sim.togglePlay();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        sim.stepForward();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        sim.stepBack();
+      } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        sim.reset();
+      } else if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        sim.toggleAudio();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcuts((prev) => !prev);
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [
+    isPaletteOpen,
+    inspectedPacket,
+    showShortcuts,
+    mobileProtocolsOpen,
+    mobileInspectorOpen,
+    sim,
+  ]);
 
   const handleInspectEntry = useCallback(
     (entry: FlatPacketEntry) => {
@@ -68,33 +135,45 @@ export default function App() {
       <TopBar
         protocol={sim.protocol}
         audioEnabled={sim.audioEnabled}
+        showShortcuts={showShortcuts}
         onToggleAudio={sim.toggleAudio}
         onOpenSearch={() => setIsPaletteOpen(true)}
+        onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
+        onOpenProtocolsDrawer={() => {
+          setMobileInspectorOpen(false);
+          setMobileProtocolsOpen(true);
+        }}
+        onOpenInspectorDrawer={() => {
+          setMobileProtocolsOpen(false);
+          setMobileInspectorOpen(true);
+        }}
       />
 
-      {/* Main 3-Column + Bottom Workspace */}
-      <div className="flex-1 flex min-h-0">
-        {/* 2. Left Sidebar (Protocols) */}
-        <ProtocolSidebar
-          selectedProtocolId={sim.selectedProtocolId}
-          currentStepIndex={sim.currentStepIndex}
-          onSelectProtocol={sim.selectProtocol}
-          onJumpToStep={sim.jumpToStep}
-        />
+      {/* Main Workspace */}
+      <div className="flex-1 flex min-h-0 relative overflow-hidden">
+        {/* 2. Desktop Left Sidebar (Protocols) */}
+        <div className="hidden lg:flex h-full shrink-0">
+          <ProtocolSidebar
+            selectedProtocolId={sim.selectedProtocolId}
+            currentStepIndex={sim.currentStepIndex}
+            onSelectProtocol={sim.selectProtocol}
+            onJumpToStep={sim.jumpToStep}
+          />
+        </div>
 
         {/* Center Column: Topology/Sequence Stage + Bottom Packet Flow */}
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* 3. Center Stage */}
           <section className="flex-1 min-h-0 relative telemetry-grid flex flex-col overflow-hidden">
             {/* Stage Header: View Toggle + Status + Legend */}
-            <div className="px-4 pt-3 pb-1.5 flex items-center justify-between gap-3 z-10 shrink-0 select-none">
-              <div className="flex items-center gap-2.5">
+            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-1.5 flex items-center justify-between gap-2 sm:gap-3 z-10 shrink-0 select-none">
+              <div className="flex items-center gap-2">
                 {/* NETWORK | SEQUENCE Segmented Toggle */}
                 <div className="flex items-center bg-[var(--bg-panel)]/95 border border-[var(--border-subtle)] rounded-lg p-0.5 backdrop-blur-sm">
                   <button
                     type="button"
                     onClick={() => setViewMode('network')}
-                    className={`px-2.5 py-1 rounded-md text-[10.5px] font-mono font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`px-2 sm:px-2.5 py-1 rounded-md text-[10.5px] font-mono font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                       viewMode === 'network'
                         ? 'bg-[var(--bg-elevated)] text-sky-400 border border-[var(--border-strong)]'
                         : 'text-slate-500 hover:text-slate-300 border border-transparent'
@@ -106,7 +185,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setViewMode('sequence')}
-                    className={`px-2.5 py-1 rounded-md text-[10.5px] font-mono font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`px-2 sm:px-2.5 py-1 rounded-md text-[10.5px] font-mono font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                       viewMode === 'sequence'
                         ? 'bg-[var(--bg-elevated)] text-sky-400 border border-[var(--border-strong)]'
                         : 'text-slate-500 hover:text-slate-300 border border-transparent'
@@ -118,7 +197,7 @@ export default function App() {
                 </div>
 
                 {/* Live / Fault Status Pill */}
-                <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-md bg-[var(--bg-panel)]/90 border border-[var(--border-subtle)] backdrop-blur-sm">
+                <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-md bg-[var(--bg-panel)]/90 border border-[var(--border-subtle)] backdrop-blur-sm">
                   <span
                     className={`w-2 h-2 rounded-full ${
                       sim.dropPhase === 'dropped'
@@ -200,16 +279,136 @@ export default function App() {
           />
         </main>
 
-        {/* 5. Right Sidebar (Step Details) */}
-        <StepInspector
-          protocol={sim.protocol}
-          step={sim.activeStep}
-          stepIndex={sim.currentStepIndex}
-          totalSteps={sim.totalSteps}
-          activePacket={sim.activePacket}
-          currentPacketIndexInStep={sim.currentPacketIndex}
-        />
+        {/* 5. Desktop Right Sidebar (Step Details) */}
+        <div className="hidden lg:flex h-full shrink-0">
+          <StepInspector
+            protocol={sim.protocol}
+            step={sim.activeStep}
+            stepIndex={sim.currentStepIndex}
+            totalSteps={sim.totalSteps}
+            activePacket={sim.activePacket}
+            currentPacketIndexInStep={sim.currentPacketIndex}
+          />
+        </div>
       </div>
+
+      {/* Mobile / Tablet Slide-Over Drawer: Left Protocols */}
+      <AnimatePresence>
+        {mobileProtocolsOpen && (
+          <motion.div
+            key="mobile-protocols-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setMobileProtocolsOpen(false)}
+            className="lg:hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-xs flex justify-start"
+          >
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              onClick={(e) => e.stopPropagation()}
+              className="h-full"
+            >
+              <ProtocolSidebar
+                selectedProtocolId={sim.selectedProtocolId}
+                currentStepIndex={sim.currentStepIndex}
+                onSelectProtocol={sim.selectProtocol}
+                onJumpToStep={sim.jumpToStep}
+                onCloseMobile={() => setMobileProtocolsOpen(false)}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile / Tablet Slide-Over Drawer: Right Step Details */}
+      <AnimatePresence>
+        {mobileInspectorOpen && (
+          <motion.div
+            key="mobile-inspector-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setMobileInspectorOpen(false)}
+            className="lg:hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-xs flex justify-end"
+          >
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              onClick={(e) => e.stopPropagation()}
+              className="h-full"
+            >
+              <StepInspector
+                protocol={sim.protocol}
+                step={sim.activeStep}
+                stepIndex={sim.currentStepIndex}
+                totalSteps={sim.totalSteps}
+                activePacket={sim.activePacket}
+                currentPacketIndexInStep={sim.currentPacketIndex}
+                onCloseMobile={() => setMobileInspectorOpen(false)}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Keyboard Shortcuts Floating Popover */}
+      <AnimatePresence>
+        {showShortcuts && (
+          <motion.div
+            key="shortcuts-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            onClick={() => setShowShortcuts(false)}
+            className="fixed inset-0 z-40"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.97 }}
+              transition={{ duration: 0.15 }}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed top-14 right-4 w-[280px] rounded-xl bg-[var(--bg-panel)] border border-[var(--border-strong)] shadow-2xl overflow-hidden"
+            >
+              <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-slate-300">
+                  <Keyboard className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Shortcuts</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowShortcuts(false)}
+                  className="text-slate-500 hover:text-slate-200 cursor-pointer"
+                  aria-label="Close shortcuts"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="p-3 space-y-2">
+                {SHORTCUTS.map((s) => (
+                  <div
+                    key={s.keys}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="text-slate-400">{s.desc}</span>
+                    <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-200 shrink-0">
+                      {s.keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Click-to-X-Ray Packet Inspector Drawer */}
       <PacketXRayModal

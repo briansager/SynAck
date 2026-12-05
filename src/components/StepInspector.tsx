@@ -1,4 +1,4 @@
-import { ArrowRight, Cpu, FileText, Radio } from 'lucide-react';
+import { ArrowRight, Cpu, FileText, Radio, X } from 'lucide-react';
 import {
   PROTOCOL_ACCENTS,
   type PacketDefinition,
@@ -13,6 +13,7 @@ interface StepInspectorProps {
   totalSteps: number;
   activePacket: PacketDefinition | null;
   currentPacketIndexInStep: number;
+  onCloseMobile?: () => void;
 }
 
 export function StepInspector({
@@ -22,6 +23,7 @@ export function StepInspector({
   totalSteps,
   activePacket,
   currentPacketIndexInStep,
+  onCloseMobile,
 }: StepInspectorProps) {
   const nodeMap = new Map(protocol.nodes.map((n) => [n.id, n]));
   const activeAccent = activePacket
@@ -32,16 +34,28 @@ export function StepInspector({
   const toNode = activePacket ? nodeMap.get(activePacket.to) : null;
 
   return (
-    <aside className="w-[310px] shrink-0 bg-[var(--bg-panel)] border-l border-[var(--border-subtle)] flex flex-col min-h-0">
+    <aside className="w-[310px] max-w-[88vw] h-full shrink-0 bg-[var(--bg-panel)] border-l border-[var(--border-subtle)] flex flex-col min-h-0">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
           <FileText className="w-3.5 h-3.5 text-sky-400" />
           <span>Step Details</span>
         </div>
-        <span className="text-[11px] font-mono font-semibold text-slate-200 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2 py-0.5 rounded">
-          STEP {stepIndex + 1} OF {totalSteps}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-mono font-semibold text-slate-200 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2 py-0.5 rounded">
+            STEP {stepIndex + 1} OF {totalSteps}
+          </span>
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close step details drawer"
+              className="lg:hidden w-6 h-6 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Scrollable Inspector Body */}

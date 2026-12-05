@@ -38,10 +38,10 @@ interface PacketFlowPanelProps {
 
 const SPEEDS: PlaybackSpeed[] = [0.5, 1, 2];
 
-const FAULT_MODES: { id: FaultMode; label: string }[] = [
-  { id: 'none', label: 'NORMAL' },
-  { id: 'latency', label: 'LATENCY' },
-  { id: 'drop', label: 'DROP' },
+const FAULT_MODES: { id: FaultMode; label: string; short: string }[] = [
+  { id: 'none', label: 'NORMAL', short: 'NORM' },
+  { id: 'latency', label: 'LATENCY', short: 'LAT' },
+  { id: 'drop', label: 'DROP', short: 'DROP' },
 ];
 
 export function PacketFlowPanel({
@@ -74,21 +74,22 @@ export function PacketFlowPanel({
   }, [packetLog.length, protocol.id]);
 
   return (
-    <section className="h-[238px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
+    <section className="h-[220px] sm:h-[238px] shrink-0 bg-[var(--bg-panel)] border-t border-[var(--border-subtle)] flex flex-col min-h-0">
       {/* Header + Fault Injection + Transport Controls */}
-      <div className="px-3.5 py-2 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
-        <div className="flex items-center gap-2.5">
+      <div className="px-2.5 sm:px-3.5 py-2 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
+        <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
             <Terminal className="w-3.5 h-3.5 text-sky-400" />
-            <span>Packet Flow</span>
+            <span className="hidden xs:inline">Packet Flow</span>
+            <span className="xs:hidden">Flow</span>
           </div>
           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-400">
-            {currentGlobalPacketIndex + 1} / {totalPackets} FRAMES
+            {currentGlobalPacketIndex + 1}/{totalPackets}
           </span>
         </div>
 
         {/* Fault Mode + Transport Controls */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           {/* Fault Injection Selector */}
           <div
             className="flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5"
@@ -112,13 +113,14 @@ export function PacketFlowPanel({
                   key={m.id}
                   type="button"
                   onClick={() => onSetFaultMode(m.id)}
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer border ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer border ${
                     active
                       ? activeStyles
                       : 'text-slate-500 hover:text-slate-300 border-transparent'
                   }`}
                 >
-                  {m.label}
+                  <span className="hidden sm:inline">{m.label}</span>
+                  <span className="sm:hidden">{m.short}</span>
                 </button>
               );
             })}
@@ -127,7 +129,7 @@ export function PacketFlowPanel({
           <div className="w-px h-4 bg-[var(--border-subtle)] hidden sm:block" />
 
           {/* Speed Selector */}
-          <div className="flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5">
+          <div className="hidden sm:flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5">
             {SPEEDS.map((s) => (
               <button
                 key={s}
@@ -144,14 +146,14 @@ export function PacketFlowPanel({
             ))}
           </div>
 
-          <div className="w-px h-4 bg-[var(--border-subtle)]" />
+          <div className="w-px h-4 bg-[var(--border-subtle)] hidden sm:block" />
 
           {/* Prev */}
           <button
             type="button"
             onClick={onStepBack}
             disabled={currentGlobalPacketIndex <= 0}
-            title="Previous packet"
+            title="Previous packet (←)"
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5" />
@@ -162,8 +164,8 @@ export function PacketFlowPanel({
           <button
             type="button"
             onClick={onTogglePlay}
-            title={isPlaying ? 'Pause simulation' : 'Play simulation'}
-            className={`h-7 px-3 rounded-md border text-[11px] font-mono font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+            title={isPlaying ? 'Pause simulation (Space)' : 'Play simulation (Space)'}
+            className={`h-7 px-2.5 sm:px-3 rounded-md border text-[11px] font-mono font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               isPlaying
                 ? 'bg-amber-400/15 border-amber-400/40 text-amber-300 hover:bg-amber-400/20'
                 : 'bg-sky-500/20 border-sky-400/50 text-sky-300 hover:bg-sky-500/30'
@@ -172,12 +174,12 @@ export function PacketFlowPanel({
             {isPlaying ? (
               <>
                 <Pause className="w-3.5 h-3.5" />
-                <span>Pause</span>
+                <span className="hidden sm:inline">Pause</span>
               </>
             ) : (
               <>
                 <Play className="w-3.5 h-3.5" />
-                <span>Play</span>
+                <span className="hidden sm:inline">Play</span>
               </>
             )}
           </button>
@@ -187,7 +189,7 @@ export function PacketFlowPanel({
             type="button"
             onClick={onStepForward}
             disabled={currentGlobalPacketIndex >= totalPackets - 1}
-            title="Step forward one packet"
+            title="Step forward one packet (→)"
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
             <span className="hidden xl:inline">Step</span>
@@ -198,7 +200,7 @@ export function PacketFlowPanel({
           <button
             type="button"
             onClick={onReset}
-            title="Reset simulation"
+            title="Reset simulation (R)"
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -206,12 +208,12 @@ export function PacketFlowPanel({
         </div>
       </div>
 
-      {/* Wireshark-Style Packet Table */}
+      {/* Wireshark-Style Packet Table (Horizontally Scrollable on Narrow Screens) */}
       <div
         ref={scrollContainerRef}
         className="flex-1 overflow-y-auto overflow-x-auto bg-[var(--bg-canvas)]/70"
       >
-        <table className="w-full text-left border-collapse font-mono text-[11px]">
+        <table className="w-full min-w-[640px] text-left border-collapse font-mono text-[11px]">
           <thead className="sticky top-0 z-10 bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] text-[10px] uppercase tracking-wider text-slate-500">
             <tr>
               <th className="py-1.5 pl-3.5 pr-2 w-12 font-medium">No.</th>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Layers } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Layers, X } from 'lucide-react';
 import {
   PROTOCOLS,
   PROTOCOL_ACCENTS,
@@ -15,6 +15,7 @@ interface ProtocolSidebarProps {
   currentStepIndex: number;
   onSelectProtocol: (id: string) => void;
   onJumpToStep: (stepIndex: number) => void;
+  onCloseMobile?: () => void;
 }
 
 export function ProtocolSidebar({
@@ -22,6 +23,7 @@ export function ProtocolSidebar({
   currentStepIndex,
   onSelectProtocol,
   onJumpToStep,
+  onCloseMobile,
 }: ProtocolSidebarProps) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
 
@@ -31,7 +33,7 @@ export function ProtocolSidebar({
       : PROTOCOLS.filter((p) => p.category === activeFilter);
 
   return (
-    <aside className="w-[272px] shrink-0 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] flex flex-col min-h-0 select-none">
+    <aside className="w-[272px] max-w-[85vw] h-full shrink-0 bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] flex flex-col min-h-0 select-none">
       {/* Section Header */}
       <div className="px-3.5 pt-3 pb-2.5 border-b border-[var(--border-subtle)]">
         <div className="flex items-center justify-between mb-2.5">
@@ -39,9 +41,21 @@ export function ProtocolSidebar({
             <Layers className="w-3.5 h-3.5 text-sky-400" />
             <span>Protocols</span>
           </div>
-          <span className="text-[10px] font-mono text-slate-500">
-            {filteredProtocols.length} loaded
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-mono text-slate-500">
+              {filteredProtocols.length} loaded
+            </span>
+            {onCloseMobile && (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close protocols drawer"
+                className="lg:hidden w-6 h-6 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Category Filter Tabs */}
@@ -131,14 +145,16 @@ export function ProtocolSidebar({
                       <button
                         key={step.id}
                         type="button"
-                        onClick={() => onJumpToStep(idx)}
+                        onClick={() => {
+                          onJumpToStep(idx);
+                          onCloseMobile?.();
+                        }}
                         className={`w-full text-left px-2 py-1.5 rounded-md flex items-center gap-2.5 transition-colors cursor-pointer ${
                           isCurrent
                             ? 'bg-[var(--bg-elevated)] text-slate-100 border border-[var(--border-strong)]'
                             : 'text-slate-400 hover:text-slate-200 hover:bg-[var(--bg-elevated)]/50 border border-transparent'
                         }`}
                       >
-                        {/* Step Status Indicator */}
                         <span
                           className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono shrink-0 border ${
                             isCompleted
