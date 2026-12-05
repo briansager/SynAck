@@ -33,10 +33,19 @@ function detectInitialLanguage(): LanguageCode {
   }
 
   const nav = (window.navigator.language || 'en').toLowerCase();
+  if (nav.startsWith('fil') || nav.startsWith('tl')) {
+    return 'fil';
+  }
   if (nav.startsWith('zh')) {
-    return nav.includes('tw') || nav.includes('hk') || nav.includes('hant')
+    return nav.includes('tw') || nav.includes('hk') || nav.includes('mo') || nav.includes('hant')
       ? 'zh-TW'
       : 'zh-CN';
+  }
+  if (nav.startsWith('nb') || nav.startsWith('nn')) {
+    return 'no';
+  }
+  if (nav.startsWith('iw')) {
+    return 'he';
   }
   const base = nav.split('-')[0];
   const match = ALL_LANGUAGES.find((l) => l.code.toLowerCase() === base);

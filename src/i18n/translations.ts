@@ -1,4 +1,6 @@
 import type { LanguageCode } from './languages';
+import { FILIPINO_AND_ASIA_LOCALES } from './locales/filipinoAndAsia';
+import { EUROPE_AND_AFRICA_LOCALES } from './locales/europeAndAfrica';
 
 export interface TranslationStrings {
   // TopBar
@@ -1329,6 +1331,8 @@ export const TRANSLATIONS: Record<LanguageCode, Partial<TranslationStrings>> = {
     payloadHexDump: 'תצוגת Hex / ASCII',
     shortcutsTitle: 'קיצורי מקשים',
   },
+  ...FILIPINO_AND_ASIA_LOCALES,
+  ...EUROPE_AND_AFRICA_LOCALES,
 };
 
 export function resolveTranslation(
