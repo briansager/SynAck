@@ -26,10 +26,9 @@ interface NetworkTopologyProps {
   onInspectActivePacket: () => void;
 }
 
-const VIEW_WIDTH = 920;
-const VIEW_HEIGHT = 420;
-const CARD_W = 144;
-const CARD_H = 78;
+const VIEW_WIDTH = 980;
+const VIEW_HEIGHT = 440;
+const ICON_SCALE = 2.1; // ~68px isometric hardware footprint directly on the canvas
 
 function resolveIsometricKind(
   protocolId: string,
@@ -55,17 +54,31 @@ export function NetworkTopology({
   dropPhase,
   onInspectActivePacket,
 }: NetworkTopologyProps) {
+  // Map normalized node coordinates with generous right margin so side descriptions never clip
   const nodePositions = useMemo(() => {
     const map = new Map<string, { node: TopologyNode; cx: number; cy: number }>();
     protocol.nodes.forEach((node) => {
-      map.set(node.id, {
-        node,
-        cx: Math.round(node.x * VIEW_WIDTH),
-        cy: Math.round(node.y * VIEW_HEIGHT),
-      });
+      const cx = Math.round(70 + node.x * 740);
+      const cy = Math.round(32 + node.y * 372);
+      map.set(node.id, { node, cx, cy });
     });
     return map;
   }, [protocol.nodes]);
+
+  // Identify nodes that have a horizontal link going directly to their right
+  const hasRightHorizontalLink = useMemo(() => {
+    const set = new Set<string>();
+    protocol.links.forEach((link) => {
+      const a = nodePositions.get(link.from);
+      const b = nodePositions.get(link.to);
+      if (!a || !b) return;
+      if (Math.abs(a.cy - b.cy) < 42) {
+        if (b.cx > a.cx) set.add(link.from);
+        if (a.cx > b.cx) set.add(link.to);
+      }
+    });
+    return set;
+  }, [protocol.links, nodePositions]);
 
   const activeRoute = useMemo(() => {
     if (!activePacket) return [];
@@ -92,36 +105,71 @@ export function NetworkTopology({
     ? PROTOCOL_ACCENTS[activePacket.protocol]
     : PROTOCOL_ACCENTS[protocol.accent];
 
+  // Build traveling packet path: clamped 16%..84% outside icon edges & offset -26px above links
   const travelData = useMemo(() => {
     if (activeRoute.length < 2) return null;
-    const pts = activeRoute
+    const rawPts = activeRoute
       .map((id) => nodePositions.get(id))
       .filter((p): p is { node: TopologyNode; cx: number; cy: number } => Boolean(p));
 
-    if (pts.length < 2) return null;
+    if (rawPts.length < 2) return null;
+
+    // Clamp start and end slightly outside the large hardware icon edges
+    const pts = rawPts.map((p) => ({ cx: p.cx, cy: p.cy }));
+    const first = pts[0];
+    const second = pts[1];
+    const startDx = second.cx - first.cx;
+    const startDy = second.cy - first.cy;
+    const startLen = Math.hypot(startDx, startDy);
+    const startTrim = startLen > 0 ? Math.min(0.22, 42 / startLen) : 0.15;
+    pts[0] = {
+      cx: first.cx + startDx * startTrim,
+      cy: first.cy + startDy * startTrim,
+    };
+
+    const lastIdx = pts.length - 1;
+    const prev = pts[lastIdx - 1];
+    const last = pts[lastIdx];
+    const endDx = last.cx - prev.cx;
+    const endDy = last.cy - prev.cy;
+    const endLen = Math.hypot(endDx, endDy);
+    const endTrim = endLen > 0 ? Math.min(0.22, 42 / endLen) : 0.15;
+    pts[lastIdx] = {
+      cx: last.cx - endDx * endTrim,
+      cy: last.cy - endDy * endTrim,
+    };
+
+    // Elevate packet pills above links (-24px) so they never overlap icons or side labels
+    const elevatedPts = pts.map((p) => ({
+      cx: p.cx,
+      cy: p.cy - 24,
+    }));
 
     const dists: number[] = [0];
     let totalDist = 0;
-    for (let i = 1; i < pts.length; i++) {
-      totalDist += Math.hypot(pts[i].cx - pts[i - 1].cx, pts[i].cy - pts[i - 1].cy);
+    for (let i = 1; i < elevatedPts.length; i++) {
+      totalDist += Math.hypot(
+        elevatedPts[i].cx - elevatedPts[i - 1].cx,
+        elevatedPts[i].cy - elevatedPts[i - 1].cy
+      );
       dists.push(totalDist);
     }
 
     const halfDist = totalDist / 2;
-    let midX = (pts[0].cx + pts[pts.length - 1].cx) / 2;
-    let midY = (pts[0].cy + pts[pts.length - 1].cy) / 2;
-    const halfPts: { cx: number; cy: number }[] = [pts[0]];
+    let midX = (elevatedPts[0].cx + elevatedPts[elevatedPts.length - 1].cx) / 2;
+    let midY = (elevatedPts[0].cy + elevatedPts[elevatedPts.length - 1].cy) / 2;
+    const halfPts: { cx: number; cy: number }[] = [elevatedPts[0]];
 
-    for (let i = 1; i < pts.length; i++) {
+    for (let i = 1; i < elevatedPts.length; i++) {
       if (dists[i] >= halfDist) {
         const segLen = dists[i] - dists[i - 1];
         const t = segLen > 0 ? (halfDist - dists[i - 1]) / segLen : 0.5;
-        midX = pts[i - 1].cx + (pts[i].cx - pts[i - 1].cx) * t;
-        midY = pts[i - 1].cy + (pts[i].cy - pts[i - 1].cy) * t;
+        midX = elevatedPts[i - 1].cx + (elevatedPts[i].cx - elevatedPts[i - 1].cx) * t;
+        midY = elevatedPts[i - 1].cy + (elevatedPts[i].cy - elevatedPts[i - 1].cy) * t;
         halfPts.push({ cx: midX, cy: midY });
         break;
       } else {
-        halfPts.push(pts[i]);
+        halfPts.push(elevatedPts[i]);
       }
     }
 
@@ -140,8 +188,8 @@ export function NetworkTopology({
 
     return {
       full: {
-        x: pts.map((p) => p.cx),
-        y: pts.map((p) => p.cy),
+        x: elevatedPts.map((p) => p.cx),
+        y: elevatedPts.map((p) => p.cy),
         times: fullTimes,
       },
       half: {
@@ -169,10 +217,10 @@ export function NetworkTopology({
   const activeKeyframes = isDropped ? travelData?.half : travelData?.full;
 
   return (
-    <div className="flex-1 min-h-0 w-full flex items-center justify-center px-3 pb-3">
+    <div className="flex-1 min-h-0 w-full flex items-center justify-center px-2 sm:px-3 pb-2">
       <svg
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        className="w-full h-full max-w-[1040px] max-h-[470px]"
+        className="w-full h-full max-w-[1100px] max-h-[480px]"
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={`${protocol.name} network topology diagram`}
@@ -185,16 +233,19 @@ export function NetworkTopology({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
-          <filter id="node-glow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
+          <filter id="device-halo" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="7" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
+          <filter id="device-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="6" stdDeviation="4" floodColor="#000000" floodOpacity="0.28" />
+          </filter>
         </defs>
 
-        {/* Network Links */}
+        {/* 1. Network Links (Anchored directly to hardware centers, behind devices) */}
         <g>
           {protocol.links.map((link) => {
             const p1 = nodePositions.get(link.from);
@@ -217,8 +268,8 @@ export function NetworkTopology({
                   x2={p2.cx}
                   y2={p2.cy}
                   stroke={isLinkActive ? activeAccent.color : 'var(--svg-track-idle)'}
-                  strokeOpacity={isLinkActive ? 0.22 : 1}
-                  strokeWidth={isLinkActive ? 5 : 2}
+                  strokeOpacity={isLinkActive ? 0.24 : 1}
+                  strokeWidth={isLinkActive ? 5.5 : 2}
                   strokeLinecap="round"
                 />
                 <line
@@ -227,8 +278,8 @@ export function NetworkTopology({
                   x2={p2.cx}
                   y2={p2.cy}
                   stroke={linkColor}
-                  strokeWidth={isLinkActive ? 2 : 1.5}
-                  strokeDasharray="6 6"
+                  strokeWidth={isLinkActive ? 2.2 : 1.5}
+                  strokeDasharray="7 6"
                   className={isLinkActive ? 'animate-dash-flow' : undefined}
                 />
               </g>
@@ -236,9 +287,9 @@ export function NetworkTopology({
           })}
         </g>
 
-        {/* High Latency Jitter Badge on Active Link */}
+        {/* High Latency Jitter Badge above Active Link */}
         {faultMode === 'latency' && travelData && (
-          <g transform={`translate(${travelData.midX}, ${travelData.midY - 34})`}>
+          <g transform={`translate(${travelData.midX}, ${travelData.midY - 26})`}>
             <rect
               x="-58"
               y="-11"
@@ -264,7 +315,7 @@ export function NetworkTopology({
           </g>
         )}
 
-        {/* Isometric Hardware Nodes */}
+        {/* 2. Open-Canvas Isometric Hardware Devices + Clean Side Descriptions */}
         <g>
           {protocol.nodes.map((node) => {
             const pos = nodePositions.get(node.id);
@@ -275,98 +326,72 @@ export function NetworkTopology({
             const isTransit = activePacket?.via?.includes(node.id) ?? false;
             const isEndpoint = isSource || isDest;
             const isHighlighted = isEndpoint || isTransit;
-
-            const x = pos.cx - CARD_W / 2;
-            const y = pos.cy - CARD_H / 2;
             const deviceKind = resolveIsometricKind(protocol.id, node);
 
+            // Place side description immediately to the right; tuck slightly below link line if a horizontal link exits right
+            const exitsRight = hasRightHorizontalLink.has(node.id);
+            const descX = 40;
+            const descY = exitsRight ? 12 : -24;
+            const ipPillW = Math.max(78, node.ip.length * 6.4 + 14);
+            const labelBlockW = Math.max(114, node.label.length * 7.6 + (isEndpoint ? 38 : 12));
+
             return (
-              <g key={node.id} transform={`translate(${x}, ${y})`}>
+              <g key={node.id} transform={`translate(${pos.cx}, ${pos.cy})`}>
+                {/* Isometric Ground Shadow */}
+                <ellipse
+                  cx="0"
+                  cy="24"
+                  rx="31"
+                  ry="11"
+                  fill="#000000"
+                  fillOpacity="0.22"
+                />
+
+                {/* Active Glowing Floor Ring for SRC / DST */}
                 {isEndpoint && (
-                  <rect
-                    x="-3"
-                    y="-3"
-                    width={CARD_W + 6}
-                    height={CARD_H + 6}
-                    rx="13"
-                    fill="none"
-                    stroke={activeAccent.cssVar}
-                    strokeOpacity="0.35"
-                    strokeWidth="2"
-                    filter="url(#node-glow)"
-                  />
-                )}
-
-                <rect
-                  width={CARD_W}
-                  height={CARD_H}
-                  rx="10"
-                  fill={isEndpoint ? 'var(--svg-card-active-bg)' : 'var(--svg-card-bg)'}
-                  stroke={
-                    isEndpoint
-                      ? activeAccent.cssVar
-                      : isTransit
-                      ? activeAccent.cssVar
-                      : 'var(--border-subtle)'
-                  }
-                  strokeOpacity={isTransit && !isEndpoint ? 0.55 : 1}
-                  strokeWidth={isEndpoint ? 1.6 : 1}
-                />
-
-                {/* Status LED */}
-                <circle
-                  cx={CARD_W - 11}
-                  cy="11"
-                  r="3"
-                  fill={
-                    isEndpoint
-                      ? activeAccent.cssVar
-                      : isTransit
-                      ? 'var(--accent-tcp)'
-                      : 'var(--svg-dash-idle)'
-                  }
-                  className={isEndpoint ? 'animate-led-pulse' : undefined}
-                />
-
-                {(isSource || isDest) && (
-                  <g transform={`translate(${CARD_W - 43}, 5)`}>
-                    <rect
-                      width="26"
-                      height="13"
-                      rx="3"
-                      fill={activeAccent.color}
+                  <g>
+                    <ellipse
+                      cx="0"
+                      cy="23"
+                      rx="38"
+                      ry="14"
+                      fill={activeAccent.cssVar}
                       fillOpacity="0.16"
                       stroke={activeAccent.cssVar}
-                      strokeOpacity="0.55"
-                      strokeWidth="0.75"
+                      strokeWidth="1.6"
+                      filter="url(#device-halo)"
                     />
-                    <text
-                      x="13"
-                      y="9.5"
-                      textAnchor="middle"
-                      fill={activeAccent.cssVar}
-                      fontSize="7.5"
-                      fontFamily="var(--font-mono)"
-                      fontWeight="700"
-                    >
-                      {isSource ? 'SRC' : 'DST'}
-                    </text>
+                    <ellipse
+                      cx="0"
+                      cy="23"
+                      rx="28"
+                      ry="9.5"
+                      fill="none"
+                      stroke={activeAccent.cssVar}
+                      strokeOpacity="0.65"
+                      strokeWidth="1"
+                      strokeDasharray="4 3"
+                    />
                   </g>
                 )}
 
-                {/* Isometric Hardware Icon Bay */}
-                <g transform="translate(28, 32)">
-                  <rect
-                    x="-20"
-                    y="-20"
-                    width="40"
-                    height="40"
-                    rx="8"
-                    fill="var(--svg-bay-bg)"
-                    stroke={isEndpoint ? activeAccent.cssVar : 'var(--border-subtle)'}
-                    strokeOpacity={isEndpoint ? 0.5 : 1}
+                {/* Transit Node Subtle Ring */}
+                {isTransit && !isEndpoint && (
+                  <ellipse
+                    cx="0"
+                    cy="23"
+                    rx="32"
+                    ry="11.5"
+                    fill={activeAccent.cssVar}
+                    fillOpacity="0.09"
+                    stroke={activeAccent.cssVar}
+                    strokeOpacity="0.45"
                     strokeWidth="1"
                   />
+                )}
+
+                {/* Large Isometric Hardware Illustration (~68px footprint) */}
+                <g transform={`scale(${ICON_SCALE})`} filter="url(#device-shadow)">
                   <IsometricHardwareGlyph
                     type={deviceKind}
                     color={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
@@ -374,58 +399,102 @@ export function NetworkTopology({
                   />
                 </g>
 
-                {/* Node Label */}
-                <text
-                  x="55"
-                  y="28"
-                  fill="var(--svg-text-primary)"
-                  fontSize="11.5"
-                  fontWeight="600"
-                  fontFamily="var(--font-sans)"
-                >
-                  {node.label}
-                </text>
+                {/* Clean Side Description Block */}
+                <g transform={`translate(${descX}, ${descY})`}>
+                  {/* Subtle translucent canvas backdrop so grid lines never interfere */}
+                  <rect
+                    x="-6"
+                    y="-4"
+                    width={Math.max(labelBlockW, ipPillW + 10)}
+                    height="56"
+                    rx="8"
+                    fill="var(--bg-canvas)"
+                    fillOpacity="0.82"
+                  />
 
-                {node.sublabel && (
+                  {/* Line 1: Bold Device Name + Active SRC/DST Pill */}
                   <text
-                    x="55"
-                    y="42"
-                    fill="var(--svg-text-muted)"
-                    fontSize="9"
+                    x="0"
+                    y="11"
+                    fill="var(--svg-text-primary)"
+                    fontSize="12.5"
+                    fontWeight="700"
                     fontFamily="var(--font-sans)"
                   >
-                    {node.sublabel}
+                    {node.label}
                   </text>
-                )}
 
-                {/* IP Readout Bar */}
-                <rect
-                  x="8"
-                  y={CARD_H - 21}
-                  width={CARD_W - 16}
-                  height="15"
-                  rx="4"
-                  fill="var(--svg-bay-bg)"
-                  stroke="var(--border-subtle)"
-                  strokeWidth="0.75"
-                />
-                <text
-                  x={CARD_W / 2}
-                  y={CARD_H - 10.5}
-                  textAnchor="middle"
-                  fill={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
-                  fontSize="9.5"
-                  fontFamily="var(--font-mono)"
-                  fontWeight="500"
-                >
-                  {node.ip}
-                </text>
+                  {(isSource || isDest) && (
+                    <g transform={`translate(${node.label.length * 7.4 + 8}, 0)`}>
+                      <rect
+                        width="28"
+                        height="14"
+                        rx="4"
+                        fill={activeAccent.color}
+                        fillOpacity="0.18"
+                        stroke={activeAccent.cssVar}
+                        strokeOpacity="0.65"
+                        strokeWidth="0.85"
+                      />
+                      <text
+                        x="14"
+                        y="10"
+                        textAnchor="middle"
+                        fill={activeAccent.cssVar}
+                        fontSize="8"
+                        fontFamily="var(--font-mono)"
+                        fontWeight="700"
+                      >
+                        {isSource ? 'SRC' : 'DST'}
+                      </text>
+                    </g>
+                  )}
+
+                  {/* Line 2: Muted Role Subtitle */}
+                  {node.sublabel && (
+                    <text
+                      x="0"
+                      y="26"
+                      fill="var(--svg-text-muted)"
+                      fontSize="10"
+                      fontFamily="var(--font-sans)"
+                    >
+                      {node.sublabel}
+                    </text>
+                  )}
+
+                  {/* Line 3: Crisp Monospace IP / ASN Pill */}
+                  <g transform="translate(0, 32)">
+                    <rect
+                      x="0"
+                      y="0"
+                      width={ipPillW}
+                      height="16"
+                      rx="4"
+                      fill="var(--svg-bay-bg)"
+                      stroke={isHighlighted ? activeAccent.cssVar : 'var(--border-subtle)'}
+                      strokeOpacity={isHighlighted ? 0.55 : 1}
+                      strokeWidth="0.9"
+                    />
+                    <text
+                      x={ipPillW / 2}
+                      y="11"
+                      textAnchor="middle"
+                      fill={isHighlighted ? activeAccent.cssVar : 'var(--svg-text-secondary)'}
+                      fontSize="9.5"
+                      fontFamily="var(--font-mono)"
+                      fontWeight="500"
+                    >
+                      {node.ip}
+                    </text>
+                  </g>
+                </g>
               </g>
             );
           })}
         </g>
 
-        {/* Animated Clickable Active Packet Pill */}
+        {/* 3. Animated Clickable Active Packet Pill (Elevated above links, clear of icons & labels) */}
         {activePacket && activeKeyframes && (
           <motion.g
             key={`${protocol.id}-${activePacket.id}-${currentGlobalPacketIndex}-${dropPhase}`}

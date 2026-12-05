@@ -17,8 +17,8 @@ export function IsometricHardwareGlyph({
   color,
   active = false,
 }: IsometricGlyphProps) {
-  const fillSoft = active ? `${color}28` : 'rgba(148, 163, 184, 0.12)';
-  const fillMid = active ? `${color}45` : 'rgba(148, 163, 184, 0.22)';
+  const fillSoft = active ? `${color}26` : 'rgba(148, 163, 184, 0.14)';
+  const fillMid = active ? `${color}42` : 'rgba(148, 163, 184, 0.24)';
 
   switch (type) {
     case 'client':
