@@ -6,6 +6,10 @@ import { ProtocolSidebar } from './components/ProtocolSidebar';
 import { NetworkTopology } from './components/NetworkTopology';
 import { SequenceDiagram } from './components/SequenceDiagram';
 import { RaceView } from './components/RaceView';
+import {
+  LabTogglesStrip,
+  RequestComposerBar,
+} from './components/LabControlBar';
 import { PacketFlowPanel } from './components/PacketFlowPanel';
 import { StepInspector } from './components/StepInspector';
 import { PacketXRayModal } from './components/PacketXRayModal';
@@ -155,6 +159,7 @@ export default function App() {
         {/* 2. Desktop Left Sidebar (Protocols) */}
         <div className="hidden lg:flex h-full shrink-0">
           <ProtocolSidebar
+            activeProtocol={sim.protocol}
             selectedProtocolId={sim.selectedProtocolId}
             currentStepIndex={sim.currentStepIndex}
             onSelectProtocol={sim.selectProtocol}
@@ -236,21 +241,40 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Protocol Color Legend */}
-              <div className="hidden xl:flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-[var(--bg-panel)]/85 border border-[var(--border-subtle)] text-[10px] font-mono text-slate-400">
-                {(['DNS', 'TCP', 'TLS', 'HTTP', 'WS', 'QUIC', 'RESPONSE'] as const).map(
-                  (proto) => (
-                    <div key={proto} className="flex items-center gap-1">
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: PROTOCOL_ACCENTS[proto].color }}
-                      />
-                      <span>{proto === 'RESPONSE' ? 'RESP' : proto}</span>
-                    </div>
-                  )
+              {/* Lab Controls Strip (DNS Cache & TLS 0-RTT) + Legend */}
+              <div className="flex items-center gap-2">
+                {viewMode !== 'race' && (
+                  <LabTogglesStrip
+                    protocolId={sim.protocol.id}
+                    labConfig={sim.labConfig}
+                    onUpdateLabConfig={sim.updateLabConfig}
+                  />
                 )}
+
+                <div className="hidden 2xl:flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-[var(--bg-panel)]/85 border border-[var(--border-subtle)] text-[10px] font-mono text-slate-400">
+                  {(['DNS', 'TCP', 'TLS', 'HTTP', 'WS', 'QUIC', 'RESPONSE'] as const).map(
+                    (proto) => (
+                      <div key={proto} className="flex items-center gap-1">
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: PROTOCOL_ACCENTS[proto].color }}
+                        />
+                        <span>{proto === 'RESPONSE' ? 'RESP' : proto}</span>
+                      </div>
+                    )
+                  )}
+                </div>
               </div>
             </div>
+
+            {/* Interactive URL / Request Composer Bar */}
+            {viewMode !== 'race' && (
+              <RequestComposerBar
+                protocol={sim.protocol}
+                labConfig={sim.labConfig}
+                onUpdateLabConfig={sim.updateLabConfig}
+              />
+            )}
 
             {/* Active Stage View */}
             {viewMode === 'network' ? (
@@ -335,6 +359,7 @@ export default function App() {
               className="h-full"
             >
               <ProtocolSidebar
+                activeProtocol={sim.protocol}
                 selectedProtocolId={sim.selectedProtocolId}
                 currentStepIndex={sim.currentStepIndex}
                 onSelectProtocol={sim.selectProtocol}

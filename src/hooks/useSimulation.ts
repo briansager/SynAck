@@ -6,6 +6,11 @@ import {
   type ProtocolStep,
 } from '../data/protocols';
 import { telemetrySynth } from '../audio/telemetrySynth';
+import {
+  applyLabConfig,
+  DEFAULT_LAB_CONFIG,
+  type LabConfig,
+} from '../utils/applyLabConfig';
 
 export type PlaybackSpeed = 0.5 | 1 | 2;
 export type FaultMode = 'none' | 'latency' | 'drop';
@@ -35,12 +40,14 @@ export interface SimulationState {
   faultMode: FaultMode;
   dropPhase: DropPhase;
   audioEnabled: boolean;
+  labConfig: LabConfig;
   packetLog: FlatPacketEntry[];
   totalSteps: number;
   totalPackets: number;
   currentGlobalPacketIndex: number;
   selectProtocol: (protocolId: string) => void;
   selectProtocolAndStep: (protocolId: string, stepIndex: number) => void;
+  updateLabConfig: (patch: Partial<LabConfig>) => void;
   play: () => void;
   pause: () => void;
   togglePlay: () => void;
@@ -66,6 +73,7 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
   const [dropPhase, setDropPhase] = useState<DropPhase>('idle');
   const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
   const [droppedPacketIndices, setDroppedPacketIndices] = useState<number[]>([]);
+  const [labConfig, setLabConfig] = useState<LabConfig>(DEFAULT_LAB_CONFIG);
 
   const retransmitTimerRef = useRef<number | null>(null);
 
@@ -76,9 +84,15 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
     }
   }, []);
 
-  const protocol = useMemo(
+  const baseProtocol = useMemo(
     () => PROTOCOLS.find((p) => p.id === selectedProtocolId) ?? PROTOCOLS[0],
     [selectedProtocolId]
+  );
+
+  // Dynamically apply DNS Cache, TLS 0-RTT, and URL/Method/Status composer
+  const protocol = useMemo(
+    () => applyLabConfig(baseProtocol, labConfig),
+    [baseProtocol, labConfig]
   );
 
   // Flatten all packets across steps for deterministic navigation
@@ -100,24 +114,37 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
     return list;
   }, [protocol]);
 
+  // Keep current step/packet valid if packets were compressed/skipped
   const currentGlobalPacketIndex = useMemo(() => {
-    const idx = flatPackets.findIndex(
+    if (flatPackets.length === 0) return 0;
+    const exact = flatPackets.findIndex(
       (entry) =>
         entry.stepIndex === currentStepIndex &&
         entry.packetIndexInStep === currentPacketIndex
     );
-    return idx >= 0 ? idx : 0;
+    if (exact >= 0) return exact;
+
+    // If currentStepIndex is a skipped/cached step (0 packets), anchor to the nearest preceding packet or 0
+    let fallback = 0;
+    for (let i = 0; i < flatPackets.length; i++) {
+      if (flatPackets[i].stepIndex <= currentStepIndex) {
+        fallback = i;
+      }
+    }
+    return fallback;
   }, [flatPackets, currentStepIndex, currentPacketIndex]);
 
   const totalPackets = flatPackets.length;
   const isComplete =
-    currentGlobalPacketIndex >= totalPackets - 1 && dropPhase !== 'dropped';
+    totalPackets === 0 ||
+    (currentGlobalPacketIndex >= totalPackets - 1 && dropPhase !== 'dropped');
 
   const activeStep = protocol.steps[currentStepIndex] ?? protocol.steps[0];
   const activePacket = activeStep?.packets[currentPacketIndex] ?? null;
 
   // Build accumulated packetLog including any injected DROP error rows
   const packetLog = useMemo<FlatPacketEntry[]>(() => {
+    if (flatPackets.length === 0) return [];
     const base = flatPackets.slice(0, currentGlobalPacketIndex + 1);
     const result: FlatPacketEntry[] = [];
 
@@ -158,7 +185,6 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
     return result;
   }, [flatPackets, currentGlobalPacketIndex, droppedPacketIndices, dropPhase]);
 
-  // Trigger audio blip & optional drop/retransmit cycle when moving to a packet
   const triggerPacketArrival = useCallback(
     (globalIdx: number, modeOverride?: FaultMode) => {
       clearRetransmitTimer();
@@ -188,36 +214,69 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
     [clearRetransmitTimer, flatPackets, faultMode, speed]
   );
 
+  const getFirstActivePosition = useCallback((proto: ProtocolDefinition) => {
+    for (let s = 0; s < proto.steps.length; s++) {
+      if (proto.steps[s].packets.length > 0) {
+        return { stepIndex: s, packetIndex: 0 };
+      }
+    }
+    return { stepIndex: 0, packetIndex: 0 };
+  }, []);
+
+  const updateLabConfig = useCallback(
+    (patch: Partial<LabConfig>) => {
+      const nextConfig = { ...labConfig, ...patch };
+      setLabConfig(nextConfig);
+
+      // Structural toggles (DNS Cache or TLS 0-RTT) cleanly reset to first active frame
+      if (patch.dnsCache !== undefined || patch.tlsResumption !== undefined) {
+        clearRetransmitTimer();
+        setIsPlaying(false);
+        setDropPhase('idle');
+        setDroppedPacketIndices([]);
+        const recomputed = applyLabConfig(baseProtocol, nextConfig);
+        const firstPos = getFirstActivePosition(recomputed);
+        setCurrentStepIndex(firstPos.stepIndex);
+        setCurrentPacketIndex(firstPos.packetIndex);
+      }
+    },
+    [labConfig, clearRetransmitTimer, baseProtocol, getFirstActivePosition]
+  );
+
   const selectProtocol = useCallback(
     (protocolId: string) => {
       clearRetransmitTimer();
-      setSelectedProtocolId(protocolId);
-      setCurrentStepIndex(0);
-      setCurrentPacketIndex(0);
+      const nextBase = PROTOCOLS.find((p) => p.id === protocolId) ?? PROTOCOLS[0];
+      const recomputed = applyLabConfig(nextBase, labConfig);
+      const firstPos = getFirstActivePosition(recomputed);
+      setSelectedProtocolId(nextBase.id);
+      setCurrentStepIndex(firstPos.stepIndex);
+      setCurrentPacketIndex(firstPos.packetIndex);
       setIsPlaying(false);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
     },
-    [clearRetransmitTimer]
+    [clearRetransmitTimer, labConfig, getFirstActivePosition]
   );
 
   const selectProtocolAndStep = useCallback(
     (protocolId: string, stepIndex: number) => {
       clearRetransmitTimer();
-      const targetProto = PROTOCOLS.find((p) => p.id === protocolId) ?? PROTOCOLS[0];
-      const clampedStep = Math.max(0, Math.min(stepIndex, targetProto.steps.length - 1));
-      setSelectedProtocolId(targetProto.id);
+      const nextBase = PROTOCOLS.find((p) => p.id === protocolId) ?? PROTOCOLS[0];
+      const recomputed = applyLabConfig(nextBase, labConfig);
+      const clampedStep = Math.max(0, Math.min(stepIndex, recomputed.steps.length - 1));
+      setSelectedProtocolId(recomputed.id);
       setCurrentStepIndex(clampedStep);
       setCurrentPacketIndex(0);
       setIsPlaying(false);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
-      const firstPkt = targetProto.steps[clampedStep]?.packets[0];
+      const firstPkt = recomputed.steps[clampedStep]?.packets[0];
       if (firstPkt) {
         telemetrySynth.playTone(firstPkt.protocol);
       }
     },
-    [clearRetransmitTimer]
+    [clearRetransmitTimer, labConfig]
   );
 
   const setFaultMode = useCallback(
@@ -267,11 +326,12 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
   const reset = useCallback(() => {
     clearRetransmitTimer();
     setIsPlaying(false);
-    setCurrentStepIndex(0);
-    setCurrentPacketIndex(0);
+    const firstPos = getFirstActivePosition(protocol);
+    setCurrentStepIndex(firstPos.stepIndex);
+    setCurrentPacketIndex(firstPos.packetIndex);
     setDropPhase('idle');
     setDroppedPacketIndices([]);
-  }, [clearRetransmitTimer]);
+  }, [clearRetransmitTimer, getFirstActivePosition, protocol]);
 
   const jumpToStep = useCallback(
     (stepIndex: number) => {
@@ -309,13 +369,14 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
   const play = useCallback(() => {
     if (isComplete) {
       clearRetransmitTimer();
-      setCurrentStepIndex(0);
-      setCurrentPacketIndex(0);
+      const firstPos = getFirstActivePosition(protocol);
+      setCurrentStepIndex(firstPos.stepIndex);
+      setCurrentPacketIndex(firstPos.packetIndex);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
     }
     setIsPlaying(true);
-  }, [isComplete, clearRetransmitTimer]);
+  }, [isComplete, clearRetransmitTimer, getFirstActivePosition, protocol]);
 
   const pause = useCallback(() => {
     setIsPlaying(false);
@@ -329,15 +390,12 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
     }
   }, [isPlaying, pause, play]);
 
-  // Cleanup timer on unmount
   useEffect(() => {
     return () => clearRetransmitTimer();
   }, [clearRetransmitTimer]);
 
-  // Deterministic playback timer (accounts for high latency and drop/retransmit cycle)
   useEffect(() => {
     if (!isPlaying) return;
-    // Wait while packet is currently in the dropped phase before advancing
     if (dropPhase === 'dropped') return;
 
     const latencyMultiplier = faultMode === 'latency' ? 2.15 : 1;
@@ -382,12 +440,14 @@ export function useSimulation(initialProtocolId = PROTOCOLS[0].id): SimulationSt
     faultMode,
     dropPhase,
     audioEnabled,
+    labConfig,
     packetLog,
     totalSteps: protocol.steps.length,
     totalPackets,
     currentGlobalPacketIndex,
     selectProtocol,
     selectProtocolAndStep,
+    updateLabConfig,
     play,
     pause,
     togglePlay,

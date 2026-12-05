@@ -4,13 +4,23 @@ import {
   PROTOCOLS,
   PROTOCOL_ACCENTS,
   type ProtocolCategory,
+  type ProtocolDefinition,
+  type StepBadge,
 } from '../data/protocols';
+
+const BADGE_STYLES: Record<StepBadge['tone'], string> = {
+  emerald: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/40',
+  violet: 'bg-violet-400/15 text-violet-300 border-violet-400/40',
+  amber: 'bg-amber-400/15 text-amber-300 border-amber-400/40',
+  red: 'bg-red-500/15 text-red-300 border-red-400/40',
+};
 
 type FilterTab = 'ALL' | ProtocolCategory;
 
 const FILTER_TABS: FilterTab[] = ['ALL', 'CORE', 'APPLICATION', 'SECURITY'];
 
 interface ProtocolSidebarProps {
+  activeProtocol: ProtocolDefinition;
   selectedProtocolId: string;
   currentStepIndex: number;
   onSelectProtocol: (id: string) => void;
@@ -19,6 +29,7 @@ interface ProtocolSidebarProps {
 }
 
 export function ProtocolSidebar({
+  activeProtocol,
   selectedProtocolId,
   currentStepIndex,
   onSelectProtocol,
@@ -82,8 +93,9 @@ export function ProtocolSidebar({
 
       {/* Protocol List */}
       <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-        {filteredProtocols.map((proto) => {
-          const isSelected = proto.id === selectedProtocolId;
+        {filteredProtocols.map((rawProto) => {
+          const isSelected = rawProto.id === selectedProtocolId;
+          const proto = isSelected ? activeProtocol : rawProto;
           const accent = PROTOCOL_ACCENTS[proto.accent];
           const packetCount = proto.steps.reduce(
             (sum, s) => sum + s.packets.length,
@@ -175,6 +187,13 @@ export function ProtocolSidebar({
                           <div className="text-[11px] font-medium truncate leading-snug">
                             {step.title}
                           </div>
+                          {step.badge && (
+                            <span
+                              className={`inline-block mt-1 text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded border ${BADGE_STYLES[step.badge.tone]}`}
+                            >
+                              {step.badge.text}
+                            </span>
+                          )}
                         </div>
 
                         {isCurrent && (

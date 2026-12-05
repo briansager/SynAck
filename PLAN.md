@@ -49,3 +49,7 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 ### Milestone 4: Split-Screen Race Mode & +2 Advanced Protocols
 - Add **WebRTC** (`APPLICATION`, L7: SDP Signaling → STUN Binding → ICE Check → DTLS-SRTP → Direct P2P RTP/UDP) and **SSH** (`SECURITY`, L7: TCP → SSH-2.0 → Curve25519 KEX → Ed25519 USERAUTH → Encrypted Shell) with full L2/L3/L4/L7 X-Ray headers.
 - Add a `RACE` third mode to the Center Stage (`NETWORK` | `SEQUENCE` | `RACE`) rendering a split-screen side-by-side comparison arena (`Lane A` vs `Lane B`) with preset matchups (`HTTPS vs QUIC`, `HTTP vs HTTPS`, `WebSocket vs HTTP`), custom protocol selectors, shared simulated clock, Fault Mode support, winner chime, and Finish-Line Delta telemetry.
+
+### Milestone 5: Interactive Lab Controls & Live URL Composer
+- Add live **Lab Controls** in the Center Stage header for `DNS Cache` (`MISS` | `HIT`, dynamically skipping external DNS queries with `CACHED (0ms)` badges and recalculated timestamps) and `TLS Resumption` (`1-RTT` | `0-RTT`, compressing TLS/QUIC handshakes with `0-RTT EARLY DATA` indicators).
+- Add an **Interactive URL / Request Composer** bar (`GET` | `POST` | `DELETE`, editable Host & Path input, `200 OK` | `404` | `500` status selector) powered by `src/utils/applyLabConfig.ts` to live-inject custom headers, status tints, and payloads into the topology, Packet Flow log, Step Details, and X-Ray Hex/ASCII dump.

@@ -82,11 +82,17 @@ export interface PacketDefinition {
   payload: string;
 }
 
+export interface StepBadge {
+  text: string;
+  tone: 'emerald' | 'violet' | 'amber' | 'red';
+}
+
 export interface ProtocolStep {
   id: string;
   title: string;
   description: string;
   metadata: Record<string, string>;
+  badge?: StepBadge;
   packets: PacketDefinition[];
 }
 

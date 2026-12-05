@@ -4,7 +4,15 @@ import {
   type PacketDefinition,
   type ProtocolDefinition,
   type ProtocolStep,
+  type StepBadge,
 } from '../data/protocols';
+
+const BADGE_STYLES: Record<StepBadge['tone'], string> = {
+  emerald: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/40',
+  violet: 'bg-violet-400/15 text-violet-300 border-violet-400/40',
+  amber: 'bg-amber-400/15 text-amber-300 border-amber-400/40',
+  red: 'bg-red-500/15 text-red-300 border-red-400/40',
+};
 
 interface StepInspectorProps {
   protocol: ProtocolDefinition;
@@ -80,9 +88,18 @@ export function StepInspector({
 
         {/* Step Title & Plain-English Explanation */}
         <div>
-          <h2 className="text-sm font-semibold text-slate-100 tracking-tight leading-snug">
-            {step.title}
-          </h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-100 tracking-tight leading-snug">
+              {step.title}
+            </h2>
+            {step.badge && (
+              <span
+                className={`text-[9.5px] font-mono font-semibold px-1.5 py-0.5 rounded border shrink-0 ${BADGE_STYLES[step.badge.tone]}`}
+              >
+                {step.badge.text}
+              </span>
+            )}
+          </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-400">
             {step.description}
           </p>
