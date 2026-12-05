@@ -72,8 +72,9 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 - Refactor `src/data/protocols.ts` into modular category files (`src/data/protocols/types.ts`, `core.ts`, `application.ts`, `security.ts`, `index.ts`) with a thin backward-compatible re-export.
 - Add 9 Core Networking protocols (**UDP**, **IP**, **IPv6**, **BGP**, **DHCP**, **ICMP**, **IGMP**, **Ethernet**, **PPPoE**) bringing the library to 17 protocols, with live category counts in the Left Sidebar.
 
-### Milestones 10–13: Full 39-Protocol Expansion & 22-Language i18n (Roadmap)
-- **Milestone 10:** Application & Web Pack (+8 protocols: HTTP/2, gRPC, GraphQL, FTP/SFTP, SMTP, IMAP, MQTT, NTP).
-- **Milestone 11:** Security, VPN & Auth Pack (+7 protocols: WireGuard, IPsec, OpenVPN, OAuth 2.0/OIDC, Kerberos, mTLS, DNSSEC).
-- **Milestone 12:** Wireless, Cellular & Datacenter Pack (+7 protocols: Wi-Fi 6/WPA3, Bluetooth BLE, 5G NR, VXLAN, MPLS, SIP/VoIP, Modbus/CAN) reaching 39 total protocols.
-- **Milestone 13:** 22-language internationalization (i18n) with instant locale switching and RTL support.
+### Milestone 10 & 11: Full 39-Protocol Library Complete (`securityPack.ts`, `media.ts`, `mailFiles.ts`, `proxyOt.ts`)
+- **Security & Modern Pack (+8):** Added **WireGuard**, **IPsec**, **OpenVPN**, **OAuth 2.0 (PKCE)**, **mTLS**, **Wi-Fi (WPA3)**, **gRPC**, and **MQTT**.
+- **Media, Mail, File & Proxy/OT Pack (+14):** Added **SIP**, **RTSP**, **RTMP**, **NTP**, **Captive Portal**, **SMTP**, **POP3**, **IMAP**, **FTP**, **SMB**, **HTTP Proxy**, **SOCKS5**, **Reverse Proxy**, and **Modbus** — completing all **39/39 protocols** (`12 CORE`, `19 APPLICATION`, `8 SECURITY`) with full 2D layouts, X-Ray headers, Race Mode, and `Ctrl+K` search.
+
+### Milestone 12–13 (Roadmap)
+- **Milestone 12:** 22-language internationalization (i18n) with instant locale switching and RTL support.
