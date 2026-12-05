@@ -95,7 +95,9 @@ export function useSimulation(
     initialOptions.faultMode ?? 'none'
   );
   const [dropPhase, setDropPhase] = useState<DropPhase>('idle');
-  const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
+  const [audioEnabled, setAudioEnabled] = useState<boolean>(() =>
+    telemetrySynth.isEnabled()
+  );
   const [droppedPacketIndices, setDroppedPacketIndices] = useState<number[]>([]);
   const [labConfig, setLabConfig] = useState<LabConfig>(
     initialOptions.labConfig ?? DEFAULT_LAB_CONFIG

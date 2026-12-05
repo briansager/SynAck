@@ -32,13 +32,28 @@ import { telemetrySynth } from './audio/telemetrySynth';
 const THEME_STORAGE_KEY = 'synack-theme';
 const THEME_CYCLE: AppTheme[] = ['dark', 'night', 'light'];
 
-function getInitialTheme(): AppTheme {
-  if (typeof window === 'undefined') return 'dark';
-  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-  if (stored === 'dark' || stored === 'night' || stored === 'light') {
-    return stored;
+function getStoredTheme(): AppTheme | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === 'dark' || stored === 'night' || stored === 'light') {
+      return stored;
+    }
+  } catch {
+    // ignore storage errors
   }
-  return 'dark';
+  return null;
+}
+
+function getSystemTheme(): AppTheme {
+  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
+function getInitialTheme(): AppTheme {
+  return getStoredTheme() ?? getSystemTheme();
 }
 
 const SHORTCUTS = [
@@ -69,22 +84,38 @@ export default function App() {
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(() => getInitialTheme());
+  const hasManualThemeRef = useRef<boolean>(getStoredTheme() !== null);
   const copyTimerRef = useRef<number | null>(null);
 
-  // Apply theme to <html> and persist in localStorage
+  // Apply theme to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // ignore storage restrictions
-    }
   }, [theme]);
 
+  // Live-sync with OS dark/light preference unless user manually overrode theme
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (!hasManualThemeRef.current) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
   const handleCycleTheme = useCallback(() => {
+    hasManualThemeRef.current = true;
     setTheme((prev) => {
       const idx = THEME_CYCLE.indexOf(prev);
-      return THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
+      const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
     });
     telemetrySynth.playUiClick();
   }, []);

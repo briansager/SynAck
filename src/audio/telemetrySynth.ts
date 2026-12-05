@@ -1,11 +1,42 @@
 import type { PacketProtocol } from '../data/protocols';
 
+const AUDIO_STORAGE_KEY = 'synack-audio';
+
 class TelemetrySynth {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private enabled = false;
+  private enabled = true;
+  private unlockBound = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+        if (stored === 'muted') {
+          this.enabled = false;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      this.bindFirstGestureUnlock();
+    }
+  }
+
+  private bindFirstGestureUnlock(): void {
+    if (this.unlockBound || typeof window === 'undefined') return;
+    this.unlockBound = true;
+    const unlock = () => {
+      if (this.enabled) {
+        this.ensureGraph();
+      }
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+  }
 
   private ensureGraph(): { ctx: AudioContext; destination: AudioNode } | null {
     if (typeof window === 'undefined') return null;
@@ -67,6 +98,13 @@ class TelemetrySynth {
 
   public setEnabled(next: boolean): void {
     this.enabled = next;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(AUDIO_STORAGE_KEY, next ? 'on' : 'muted');
+      } catch {
+        // ignore storage errors
+      }
+    }
     if (next) {
       this.playUiClick();
     }

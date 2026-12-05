@@ -268,6 +268,20 @@ export function NetworkTopology({
       return { x: 0, y: 0, scale: 1 };
     }
 
+    if (discoveredNodeIds.size === 1) {
+      const onlyId = Array.from(discoveredNodeIds)[0];
+      const pos = nodePositions.get(onlyId);
+      if (!pos) return { x: 0, y: 0, scale: 1 };
+      const rightSide = useRightLabel(pos.node);
+      const scale = 1.52;
+      // Visual center of icon + under-icon 3-line description block
+      const visualCenterX = rightSide ? pos.cx + 56 : pos.cx;
+      const visualCenterY = rightSide ? pos.cy + 4 : pos.cy + 18;
+      const x = Math.round(VIEW_WIDTH / 2 - visualCenterX * scale);
+      const y = Math.round(VIEW_HEIGHT / 2 - visualCenterY * scale);
+      return { x, y, scale };
+    }
+
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -290,9 +304,8 @@ export function NetworkTopology({
     const boxW = Math.max(240, maxX - minX);
     const boxH = Math.max(220, maxY - minY);
 
-    const maxZoom = discoveredNodeIds.size === 1 ? 1.55 : 1.42;
     const rawScale = Math.min(VIEW_WIDTH / boxW, VIEW_HEIGHT / boxH);
-    const scale = Math.max(1, Math.min(maxZoom, rawScale));
+    const scale = Math.max(1, Math.min(1.42, rawScale));
 
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
@@ -516,7 +529,7 @@ export function NetworkTopology({
 
       <svg
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        className="w-full h-full max-h-[500px]"
+        className="w-full h-full"
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={`${protocol.name} network topology diagram`}
@@ -576,9 +589,9 @@ export function NetworkTopology({
           </marker>
         </defs>
 
-        {/* Cinematic Auto-Camera World Group */}
+        {/* Cinematic Auto-Camera World Group (view-box origin guarantees exact SVG coordinate centering) */}
         <motion.g
-          style={{ transformOrigin: '0px 0px' }}
+          style={{ transformOrigin: '0px 0px', transformBox: 'view-box' }}
           initial={false}
           animate={{
             x: cameraTransform.x,
