@@ -76,5 +76,6 @@ An interactive, browser-based network protocol visualizer that shows how data tr
 - **Security & Modern Pack (+8):** Added **WireGuard**, **IPsec**, **OpenVPN**, **OAuth 2.0 (PKCE)**, **mTLS**, **Wi-Fi (WPA3)**, **gRPC**, and **MQTT**.
 - **Media, Mail, File & Proxy/OT Pack (+14):** Added **SIP**, **RTSP**, **RTMP**, **NTP**, **Captive Portal**, **SMTP**, **POP3**, **IMAP**, **FTP**, **SMB**, **HTTP Proxy**, **SOCKS5**, **Reverse Proxy**, and **Modbus** — completing all **39/39 protocols** (`12 CORE`, `19 APPLICATION`, `8 SECURITY`) with full 2D layouts, X-Ray headers, Race Mode, and `Ctrl+K` search.
 
-### Milestone 12–13 (Roadmap)
-- **Milestone 12:** 22-language internationalization (i18n) with instant locale switching and RTL support.
+### Milestone 12: Multi-Language i18n Switcher (22 Languages) & RTL Support
+- Built zero-dependency React Context i18n system (`src/i18n/I18nContext.tsx`, `languages.ts`, `translations.ts`) with `localStorage` persistence (`synack_lang`) and browser language auto-detection across all 22 languages (`EN`, `ES`, `PT`, `FR`, `IT`, `DE`, `NL`, `PL`, `SQ`, `TR`, `ID`, `VI`, `EL`, `UK`, `RU`, `ZH-CN`, `ZH-TW`, `JA`, `KO`, `HI`, `AR`, `HE`).
+- Added a themed 2-column `LanguageModal.tsx` triggered from the Top Bar globe button, plus automatic `dir="rtl"` layout switching for Arabic and Hebrew with `dir="ltr"` guards on the SVG topology canvas, IP/port columns, and X-Ray Hex/ASCII dump.

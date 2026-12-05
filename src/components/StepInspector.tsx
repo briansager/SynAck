@@ -6,6 +6,7 @@ import {
   type ProtocolStep,
   type StepBadge,
 } from '../data/protocols';
+import { useI18n } from '../i18n/I18nContext';
 
 const BADGE_STYLES: Record<StepBadge['tone'], string> = {
   emerald: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/40',
@@ -33,6 +34,7 @@ export function StepInspector({
   currentPacketIndexInStep,
   onCloseMobile,
 }: StepInspectorProps) {
+  const { t } = useI18n();
   const nodeMap = new Map(protocol.nodes.map((n) => [n.id, n]));
   const activeAccent = activePacket
     ? PROTOCOL_ACCENTS[activePacket.protocol]
@@ -47,11 +49,11 @@ export function StepInspector({
       <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
           <FileText className="w-3.5 h-3.5 text-sky-400" />
-          <span>Step Details</span>
+          <span>{t('stepDetails')}</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-mono font-semibold text-slate-200 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2 py-0.5 rounded">
-            STEP {stepIndex + 1} OF {totalSteps}
+            {t('stepOf', { x: stepIndex + 1, y: totalSteps })}
           </span>
           {onCloseMobile && (
             <button
@@ -120,7 +122,7 @@ export function StepInspector({
                   className="w-3 h-3"
                   style={{ color: activeAccent.color }}
                 />
-                <span>Active Packet</span>
+                <span>{t('activePacket')}</span>
               </div>
               <span
                 className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${activeAccent.bgClass} ${activeAccent.textClass} ${activeAccent.borderClass}`}
@@ -157,7 +159,7 @@ export function StepInspector({
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-500">
             <Cpu className="w-3 h-3" />
-            <span>Telemetry Metadata</span>
+            <span>{t('telemetryMetadata')}</span>
           </div>
 
           <div className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
@@ -180,7 +182,7 @@ export function StepInspector({
         {/* Packets in this Step */}
         <div className="space-y-1.5">
           <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-slate-500">
-            Step Frames ({currentPacketIndexInStep + 1}/{step.packets.length})
+            {t('stepFrames')} ({currentPacketIndexInStep + 1}/{step.packets.length})
           </div>
           <div className="space-y-1">
             {step.packets.map((pkt, idx) => {

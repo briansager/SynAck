@@ -13,6 +13,7 @@ import {
   PROTOCOL_ACCENTS,
   type PacketDefinition,
 } from '../data/protocols';
+import { useI18n } from '../i18n/I18nContext';
 
 interface PacketXRayModalProps {
   packet: PacketDefinition | null;
@@ -59,6 +60,7 @@ function generateHexDump(payload: string): HexRow[] {
 type LayerKey = 'l2' | 'l3' | 'l4' | 'l7';
 
 export function PacketXRayModal({ packet, onClose }: PacketXRayModalProps) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState<Record<LayerKey, boolean>>({
     l2: true,
     l3: true,
@@ -126,7 +128,7 @@ export function PacketXRayModal({ packet, onClose }: PacketXRayModalProps) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-mono uppercase tracking-[0.14em] text-slate-400">
-                            Packet X-Ray
+                            {t('packetXRay')}
                           </span>
                           <span
                             className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${accent.bgClass} ${accent.textClass} ${accent.borderClass}`}
@@ -168,7 +170,7 @@ export function PacketXRayModal({ packet, onClose }: PacketXRayModalProps) {
                   <div className="flex-1 overflow-y-auto p-5 space-y-3">
                     <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-500">
                       <Layers className="w-3.5 h-3.5 text-sky-400" />
-                      <span>Encapsulated OSI Stack</span>
+                      <span>{t('encapsulatedOsi')}</span>
                     </div>
 
                     {/* L2 Frame */}
@@ -375,10 +377,13 @@ export function PacketXRayModal({ packet, onClose }: PacketXRayModalProps) {
                     <div className="pt-1 space-y-2">
                       <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-500">
                         <Cpu className="w-3.5 h-3.5 text-sky-400" />
-                        <span>Payload Hex / ASCII Dump</span>
+                        <span>{t('payloadHexDump')}</span>
                       </div>
 
-                      <div className="rounded-lg bg-[#07090D] border border-[var(--border-subtle)] p-3 overflow-x-auto">
+                      <div
+                        dir="ltr"
+                        className="rounded-lg bg-[#07090D] border border-[var(--border-subtle)] p-3 overflow-x-auto"
+                      >
                         <pre className="font-mono text-[10.5px] leading-relaxed text-slate-300 m-0">
                           {hexRows.map((row) => (
                             <div key={row.offset} className="whitespace-pre">

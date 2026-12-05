@@ -24,6 +24,7 @@ import {
   exportCaptureJson,
   exportCaptureTxt,
 } from '../utils/exportCapture';
+import { useI18n } from '../i18n/I18nContext';
 
 interface PacketFlowPanelProps {
   protocol: ProtocolDefinition;
@@ -68,6 +69,7 @@ export function PacketFlowPanel({
   onReset,
   onInspectPacket,
 }: PacketFlowPanelProps) {
+  const { t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const nodeLabelMap = new Map(
@@ -88,21 +90,24 @@ export function PacketFlowPanel({
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
             <Terminal className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden xs:inline">Packet Flow</span>
-            <span className="xs:hidden">Flow</span>
+            <span className="hidden xs:inline">{t('packetFlow')}</span>
+            <span className="xs:hidden">{t('flowShort')}</span>
           </div>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-400">
+          <span
+            dir="ltr"
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-slate-400"
+          >
             {packetLog.length > 0 ? `${currentGlobalPacketIndex + 1}/${totalPackets}` : '0/0'}
           </span>
 
           {/* Export Capture (.JSON / .TXT) */}
           <div
             className="hidden sm:flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-md p-0.5 text-[10px] font-mono"
-            title="Export captured frames"
+            title={t('exportLabel')}
           >
             <span className="px-1.5 text-slate-500 flex items-center gap-1">
               <Download className="w-3 h-3 text-sky-400" />
-              <span className="hidden xl:inline">EXPORT</span>
+              <span className="hidden xl:inline">{t('exportLabel')}</span>
             </span>
             <button
               type="button"
@@ -136,10 +141,16 @@ export function PacketFlowPanel({
           >
             <span className="px-1.5 text-[9.5px] font-mono text-slate-500 hidden xl:flex items-center gap-1">
               <AlertTriangle className="w-3 h-3" />
-              FAULT
+              {t('faultLabel')}
             </span>
             {FAULT_MODES.map((m) => {
               const active = faultMode === m.id;
+              const translatedLabel =
+                m.id === 'drop'
+                  ? t('faultDrop')
+                  : m.id === 'latency'
+                  ? t('faultLatency')
+                  : t('faultNormal');
               const activeStyles =
                 m.id === 'drop'
                   ? 'bg-red-500/20 text-red-300 border-red-400/50 font-semibold'
@@ -158,7 +169,7 @@ export function PacketFlowPanel({
                       : 'text-slate-500 hover:text-slate-300 border-transparent'
                   }`}
                 >
-                  <span className="hidden sm:inline">{m.label}</span>
+                  <span className="hidden sm:inline">{translatedLabel}</span>
                   <span className="sm:hidden">{m.short}</span>
                 </button>
               );
@@ -196,14 +207,14 @@ export function PacketFlowPanel({
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Prev</span>
+            <span className="hidden xl:inline">{t('prev')}</span>
           </button>
 
           {/* Play / Pause */}
           <button
             type="button"
             onClick={onTogglePlay}
-            title={isPlaying ? 'Pause simulation (Space)' : 'Play simulation (Space)'}
+            title={isPlaying ? `${t('pause')} (Space)` : `${t('play')} (Space)`}
             className={`h-7 px-2.5 sm:px-3 rounded-md border text-[11px] font-mono font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               isPlaying
                 ? 'bg-amber-400/15 border-amber-400/40 text-amber-300 hover:bg-amber-400/20'
@@ -213,12 +224,12 @@ export function PacketFlowPanel({
             {isPlaying ? (
               <>
                 <Pause className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Pause</span>
+                <span className="hidden sm:inline">{t('pause')}</span>
               </>
             ) : (
               <>
                 <Play className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Play</span>
+                <span className="hidden sm:inline">{t('play')}</span>
               </>
             )}
           </button>
@@ -228,10 +239,10 @@ export function PacketFlowPanel({
             type="button"
             onClick={onStepForward}
             disabled={currentGlobalPacketIndex >= totalPackets - 1}
-            title="Step forward one packet (→)"
+            title={`${t('step')} (→)`}
             className="h-7 px-2 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors flex items-center gap-1 text-[11px] font-mono cursor-pointer"
           >
-            <span className="hidden xl:inline">Step</span>
+            <span className="hidden xl:inline">{t('step')}</span>
             <StepForward className="w-3.5 h-3.5" />
           </button>
 
@@ -255,13 +266,13 @@ export function PacketFlowPanel({
         <table className="w-full min-w-[640px] text-left border-collapse font-mono text-[11px]">
           <thead className="sticky top-0 z-10 bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] text-[10px] uppercase tracking-wider text-slate-500">
             <tr>
-              <th className="py-1.5 pl-3.5 pr-2 w-12 font-medium">No.</th>
-              <th className="py-1.5 px-2 w-20 font-medium">Time</th>
-              <th className="py-1.5 px-2 w-32 font-medium">Source</th>
-              <th className="py-1.5 px-2 w-32 font-medium">Destination</th>
-              <th className="py-1.5 px-2 w-24 font-medium">Protocol</th>
-              <th className="py-1.5 px-2 font-medium">Info</th>
-              <th className="py-1.5 px-2 w-20 text-right font-medium">Size</th>
+              <th className="py-1.5 pl-3.5 pr-2 w-12 font-medium">{t('colNo')}</th>
+              <th className="py-1.5 px-2 w-20 font-medium">{t('colTime')}</th>
+              <th className="py-1.5 px-2 w-32 font-medium">{t('colSource')}</th>
+              <th className="py-1.5 px-2 w-32 font-medium">{t('colDest')}</th>
+              <th className="py-1.5 px-2 w-24 font-medium">{t('colProtocol')}</th>
+              <th className="py-1.5 px-2 font-medium">{t('colInfo')}</th>
+              <th className="py-1.5 px-2 w-20 text-right font-medium">{t('colSize')}</th>
               <th className="py-1.5 pl-1 pr-3 w-8 text-right font-medium" aria-label="Inspect" />
             </tr>
           </thead>
@@ -316,10 +327,10 @@ export function PacketFlowPanel({
                       {packet.protocol}
                     </span>
                   </td>
-                  <td className="py-1.5 px-2 truncate max-w-[340px]">
+                  <td dir="ltr" className="py-1.5 px-2 truncate max-w-[340px]">
                     {packet.info}
                   </td>
-                  <td className="py-1.5 px-2 text-right text-slate-400 whitespace-nowrap">
+                  <td dir="ltr" className="py-1.5 px-2 text-right text-slate-400 whitespace-nowrap">
                     {packet.sizeBytes} B
                   </td>
                   <td className="py-1.5 pl-1 pr-3 text-right">

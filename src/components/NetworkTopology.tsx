@@ -18,6 +18,7 @@ import {
   type IsometricDeviceKind,
 } from './DeviceIcons';
 import { telemetrySynth } from '../audio/telemetrySynth';
+import { useI18n } from '../i18n/I18nContext';
 
 interface NetworkTopologyProps {
   protocol: ProtocolDefinition;
@@ -180,6 +181,7 @@ export function NetworkTopology({
   dropPhase,
   onInspectActivePacket,
 }: NetworkTopologyProps) {
+  const { t } = useI18n();
   const [cameraMode, setCameraMode] = useState<CameraMode>('cinematic');
 
   const nodePositions = useMemo(() => {
@@ -482,7 +484,10 @@ export function NetworkTopology({
     (cameraMode === 'full' || hasStarted);
 
   return (
-    <div className="flex-1 min-h-0 w-full relative flex items-center justify-center px-2 sm:px-3 pb-2 overflow-hidden">
+    <div
+      dir="ltr"
+      className="flex-1 min-h-0 w-full relative flex items-center justify-center px-2 sm:px-3 pb-2 overflow-hidden"
+    >
       {/* Compact Camera Mode Toggle (Top-Right of Canvas) */}
       <div className="absolute top-1.5 right-3 z-20 flex items-center bg-[var(--bg-panel)]/92 border border-[var(--border-subtle)] rounded-md p-0.5 backdrop-blur-sm select-none">
         <button
@@ -499,7 +504,7 @@ export function NetworkTopology({
           }`}
         >
           <Focus className="w-3 h-3" />
-          <span>CINEMATIC</span>
+          <span>{t('camCinematic')}</span>
         </button>
         <button
           type="button"
@@ -515,19 +520,19 @@ export function NetworkTopology({
           }`}
         >
           <Maximize2 className="w-3 h-3" />
-          <span>FULL MAP</span>
+          <span>{t('camFullMap')}</span>
         </button>
       </div>
 
       {/* Subtle standby hint when zoomed in on starting node */}
       {cameraMode === 'cinematic' && !hasStarted && (
-        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[var(--bg-panel)]/90 border border-[var(--border-subtle)] text-[10.5px] font-mono text-slate-400 backdrop-blur-sm pointer-events-none select-none">
-          Press <span className="text-sky-400 font-semibold">Play</span> or{' '}
-          <span className="text-sky-400 font-semibold">Step</span> to discover the network path
+        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[var(--bg-panel)]/90 border border-[var(--border-subtle)] text-[10.5px] font-mono text-slate-400 backdrop-blur-sm pointer-events-none select-none whitespace-nowrap">
+          {t('discoverHint')}
         </div>
       )}
 
       <svg
+        direction="ltr"
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
         className="w-full h-full"
         preserveAspectRatio="xMidYMid meet"

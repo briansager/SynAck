@@ -7,6 +7,7 @@ import {
   type ProtocolDefinition,
   type StepBadge,
 } from '../data/protocols';
+import { useI18n } from '../i18n/I18nContext';
 
 const BADGE_STYLES: Record<StepBadge['tone'], string> = {
   emerald: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/40',
@@ -36,6 +37,7 @@ export function ProtocolSidebar({
   onJumpToStep,
   onCloseMobile,
 }: ProtocolSidebarProps) {
+  const { t } = useI18n();
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
 
   const filteredProtocols =
@@ -50,11 +52,11 @@ export function ProtocolSidebar({
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
             <Layers className="w-3.5 h-3.5 text-sky-400" />
-            <span>Protocols</span>
+            <span>{t('protocols')}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-mono text-slate-500">
-              {filteredProtocols.length} loaded
+              {filteredProtocols.length} {t('loaded')}
             </span>
             {onCloseMobile && (
               <button
@@ -78,7 +80,13 @@ export function ProtocolSidebar({
                 ? PROTOCOLS.length
                 : PROTOCOLS.filter((p) => p.category === tab).length;
             const label =
-              tab === 'APPLICATION' ? 'APP' : tab === 'SECURITY' ? 'SEC' : tab;
+              tab === 'ALL'
+                ? t('catAll')
+                : tab === 'CORE'
+                ? t('catCore')
+                : tab === 'APPLICATION'
+                ? t('catApp')
+                : t('catSec');
 
             return (
               <button
@@ -149,9 +157,13 @@ export function ProtocolSidebar({
                   <div className="mt-1 flex items-center gap-2 text-[10px] font-mono text-slate-500">
                     <span>{proto.category}</span>
                     <span>•</span>
-                    <span>{proto.steps.length} steps</span>
+                    <span>
+                      {proto.steps.length} {t('stepsUnit')}
+                    </span>
                     <span>•</span>
-                    <span>{packetCount} pkts</span>
+                    <span>
+                      {packetCount} {t('pktsUnit')}
+                    </span>
                   </div>
                 </div>
               </button>

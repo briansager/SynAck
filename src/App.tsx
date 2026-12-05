@@ -14,6 +14,8 @@ import { PacketFlowPanel } from './components/PacketFlowPanel';
 import { StepInspector } from './components/StepInspector';
 import { PacketXRayModal } from './components/PacketXRayModal';
 import { CommandPalette } from './components/CommandPalette';
+import { LanguageModal } from './components/LanguageModal';
+import { useI18n } from './i18n/I18nContext';
 import {
   PROTOCOL_ACCENTS,
   type PacketDefinition,
@@ -67,6 +69,7 @@ const SHORTCUTS = [
 ];
 
 export default function App() {
+  const { t } = useI18n();
   const initialUrlState = useMemo(() => parseUrlHashState(), []);
   const sim = useSimulation({
     protocolId: initialUrlState.protocolId,
@@ -79,6 +82,7 @@ export default function App() {
   const [inspectedPacket, setInspectedPacket] =
     useState<PacketDefinition | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isLanguageOpen, setIsLanguageOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [mobileProtocolsOpen, setMobileProtocolsOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
@@ -166,6 +170,7 @@ export default function App() {
       // Escape closes any open overlay / drawer
       if (e.key === 'Escape') {
         if (isPaletteOpen) setIsPaletteOpen(false);
+        if (isLanguageOpen) setIsLanguageOpen(false);
         if (inspectedPacket) setInspectedPacket(null);
         if (showShortcuts) setShowShortcuts(false);
         if (mobileProtocolsOpen) setMobileProtocolsOpen(false);
@@ -173,8 +178,8 @@ export default function App() {
         return;
       }
 
-      // Ignore shortcuts while Command Palette is open or typing in an input
-      if (isPaletteOpen) return;
+      // Ignore shortcuts while Command Palette or Language Modal is open
+      if (isPaletteOpen || isLanguageOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -211,6 +216,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     isPaletteOpen,
+    isLanguageOpen,
     inspectedPacket,
     showShortcuts,
     mobileProtocolsOpen,
@@ -254,6 +260,7 @@ export default function App() {
         onCycleTheme={handleCycleTheme}
         onToggleAudio={sim.toggleAudio}
         onOpenSearch={() => setIsPaletteOpen(true)}
+        onOpenLanguage={() => setIsLanguageOpen(true)}
         onCopyLink={handleCopyLink}
         onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
         onOpenProtocolsDrawer={() => {
@@ -298,7 +305,7 @@ export default function App() {
                     }`}
                   >
                     <Network className="w-3.5 h-3.5" />
-                    <span>NETWORK</span>
+                    <span>{t('viewNetwork')}</span>
                   </button>
                   <button
                     type="button"
@@ -310,7 +317,7 @@ export default function App() {
                     }`}
                   >
                     <GitCommitHorizontal className="w-3.5 h-3.5" />
-                    <span>SEQUENCE</span>
+                    <span>{t('viewSequence')}</span>
                   </button>
                   <button
                     type="button"
@@ -322,7 +329,7 @@ export default function App() {
                     }`}
                   >
                     <Trophy className="w-3.5 h-3.5" />
-                    <span>RACE</span>
+                    <span>{t('viewRace')}</span>
                   </button>
                 </div>
 
@@ -341,14 +348,14 @@ export default function App() {
                   />
                   <span className="text-[10.5px] font-mono uppercase tracking-wider text-slate-300">
                     {sim.dropPhase === 'dropped'
-                      ? 'PACKET DROP'
+                      ? t('statusDrop')
                       : sim.dropPhase === 'retransmitting'
-                      ? 'RETRANSMITTING'
+                      ? t('statusRetx')
                       : sim.isPlaying
-                      ? 'LIVE TRACE'
+                      ? t('statusLive')
                       : sim.isComplete
-                      ? 'TRACE COMPLETE'
-                      : 'STANDBY'}
+                      ? t('statusComplete')
+                      : t('statusStandby')}
                   </span>
                 </div>
               </div>
@@ -543,7 +550,7 @@ export default function App() {
               <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-slate-300">
                   <Keyboard className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Shortcuts</span>
+                  <span>{t('shortcutsTitle')}</span>
                 </div>
                 <button
                   type="button"
@@ -584,6 +591,12 @@ export default function App() {
         onClose={() => setIsPaletteOpen(false)}
         onSelectProtocol={sim.selectProtocol}
         onJumpToProtocolStep={handleJumpToProtocolStep}
+      />
+
+      {/* 22-Language i18n Modal */}
+      <LanguageModal
+        isOpen={isLanguageOpen}
+        onClose={() => setIsLanguageOpen(false)}
       />
     </div>
   );
