@@ -83,6 +83,13 @@ export const FILIPINO_AND_ASIA_LOCALES: Record<
     filterPlaceholder: 'Maglagay ng display filter... (hal. tcp && size>100, dns, error, src:192.168.1.42)',
     clearFilter: 'I-clear ang filter',
     noMatchingPackets: 'Walang packet na tumutugma sa filter',
+    netConditions: 'Kondisyon ng Network',
+    netLatency: 'Latency',
+    netJitter: 'Jitter',
+    netLoss: 'Pagkawala ng Packet',
+    netPresets: 'Mga Preset',
+    netResetIdeal: 'I-reset sa Ideal',
+    netIdeal: 'IDEAL',
   },
   bn: {
     subtitle: 'নেটওয়ার্ক টেলিমেট্রি কনসোল',

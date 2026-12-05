@@ -88,6 +88,14 @@ export interface TranslationStrings {
   filterPlaceholder: string;
   clearFilter: string;
   noMatchingPackets: string;
+  // Network Conditions
+  netConditions: string;
+  netLatency: string;
+  netJitter: string;
+  netLoss: string;
+  netPresets: string;
+  netResetIdeal: string;
+  netIdeal: string;
 }
 
 const EN: TranslationStrings = {
@@ -169,6 +177,13 @@ const EN: TranslationStrings = {
   filterPlaceholder: 'Apply a display filter... (e.g. tcp && size>100, dns, error, src:192.168.1.42)',
   clearFilter: 'Clear filter',
   noMatchingPackets: 'No packets match filter',
+  netConditions: 'Network Conditions',
+  netLatency: 'Latency',
+  netJitter: 'Jitter',
+  netLoss: 'Packet Loss',
+  netPresets: 'Presets',
+  netResetIdeal: 'Reset to Ideal',
+  netIdeal: 'IDEAL',
 };
 
 export const TRANSLATIONS: Record<LanguageCode, Partial<TranslationStrings>> = {

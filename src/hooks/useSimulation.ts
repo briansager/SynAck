@@ -11,6 +11,13 @@ import {
   DEFAULT_LAB_CONFIG,
   type LabConfig,
 } from '../utils/applyLabConfig';
+import {
+  clampNetworkConditions,
+  computePacketJitterDelayMs,
+  DEFAULT_NETWORK_CONDITIONS,
+  isReliablePacket,
+  type NetworkConditions,
+} from '../utils/networkConditions';
 
 export type PlaybackSpeed = 0.5 | 1 | 2;
 export type FaultMode = 'none' | 'latency' | 'drop';
@@ -42,6 +49,8 @@ export interface SimulationState {
   dropPhase: DropPhase;
   audioEnabled: boolean;
   labConfig: LabConfig;
+  networkConditions: NetworkConditions;
+  activeHopDelayMs: number;
   packetLog: FlatPacketEntry[];
   totalSteps: number;
   totalPackets: number;
@@ -49,6 +58,8 @@ export interface SimulationState {
   selectProtocol: (protocolId: string) => void;
   selectProtocolAndStep: (protocolId: string, stepIndex: number) => void;
   updateLabConfig: (patch: Partial<LabConfig>) => void;
+  updateNetworkConditions: (patch: Partial<NetworkConditions>) => void;
+  resetNetworkConditions: () => void;
   play: () => void;
   pause: () => void;
   togglePlay: () => void;
@@ -68,6 +79,7 @@ export interface InitialSimulationOptions {
   protocolId?: string;
   faultMode?: FaultMode;
   labConfig?: LabConfig;
+  networkConditions?: NetworkConditions;
 }
 
 export function useSimulation(
@@ -100,8 +112,12 @@ export function useSimulation(
     telemetrySynth.isEnabled()
   );
   const [droppedPacketIndices, setDroppedPacketIndices] = useState<number[]>([]);
+  const [silentDropIndices, setSilentDropIndices] = useState<number[]>([]);
   const [labConfig, setLabConfig] = useState<LabConfig>(
     initialOptions.labConfig ?? DEFAULT_LAB_CONFIG
+  );
+  const [networkConditions, setNetworkConditions] = useState<NetworkConditions>(
+    initialOptions.networkConditions ?? DEFAULT_NETWORK_CONDITIONS
   );
 
   const retransmitTimerRef = useRef<number | null>(null);
@@ -138,27 +154,36 @@ export function useSimulation(
       setCurrentPacketIndex(0);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
+      setSilentDropIndices([]);
     }
   }, [overrideId, clearRetransmitTimer]);
 
-  // Flatten all packets across steps for deterministic navigation
+  // Flatten all packets across steps for deterministic navigation,
+  // applying cumulative latency + jitter timing offsets to timestamps
   const flatPackets = useMemo<FlatPacketEntry[]>(() => {
     const list: FlatPacketEntry[] = [];
     let globalIdx = 0;
+    let cumulativeExtraMs = 0;
     protocol.steps.forEach((step, sIdx) => {
       step.packets.forEach((packet, pIdx) => {
+        const hopExtra = computePacketJitterDelayMs(networkConditions, globalIdx);
+        cumulativeExtraMs += hopExtra;
+        const timedPacket: PacketDefinition =
+          cumulativeExtraMs > 0
+            ? { ...packet, timeOffsetMs: packet.timeOffsetMs + cumulativeExtraMs }
+            : packet;
         list.push({
           index: globalIdx++,
           stepIndex: sIdx,
           packetIndexInStep: pIdx,
           stepTitle: step.title,
-          packet,
+          packet: timedPacket,
           logId: packet.id,
         });
       });
     });
     return list;
-  }, [protocol]);
+  }, [protocol, networkConditions]);
 
   // Keep current step/packet valid if packets were compressed/skipped
   const currentGlobalPacketIndex = useMemo(() => {
@@ -186,7 +211,15 @@ export function useSimulation(
     (currentGlobalPacketIndex >= totalPackets - 1 && dropPhase !== 'dropped');
 
   const activeStep = protocol.steps[currentStepIndex] ?? protocol.steps[0];
-  const activePacket = activeStep?.packets[currentPacketIndex] ?? null;
+  const activePacket =
+    flatPackets[currentGlobalPacketIndex]?.packet ??
+    activeStep?.packets[currentPacketIndex] ??
+    null;
+
+  const activeHopDelayMs = useMemo(
+    () => computePacketJitterDelayMs(networkConditions, currentGlobalPacketIndex),
+    [networkConditions, currentGlobalPacketIndex]
+  );
 
   // Build accumulated packetLog including any injected DROP error rows
   const packetLog = useMemo<FlatPacketEntry[]>(() => {
@@ -196,8 +229,24 @@ export function useSimulation(
 
     for (const entry of base) {
       const hadDrop = droppedPacketIndices.includes(entry.index);
+      const hadSilentDrop = silentDropIndices.includes(entry.index);
       const isCurrentlyDropped =
         entry.index === currentGlobalPacketIndex && dropPhase === 'dropped';
+
+      if (hadSilentDrop) {
+        result.push({
+          ...entry,
+          isDropEvent: true,
+          logId: `${entry.packet.id}-udp-drop`,
+          packet: {
+            ...entry.packet,
+            protocol: 'ERROR',
+            label: `DROP: ${entry.packet.label}`,
+            info: `[UDP DROP] Packet lost in transit (${networkConditions.lossPct}% loss) — no retransmit on unreliable transport`,
+          },
+        });
+        continue;
+      }
 
       if (hadDrop || isCurrentlyDropped) {
         result.push({
@@ -214,6 +263,7 @@ export function useSimulation(
       }
 
       if (!isCurrentlyDropped) {
+        const retxDelay = hadDrop ? Math.max(200, networkConditions.latencyMs || 200) : 0;
         result.push({
           ...entry,
           isRetransmit: hadDrop,
@@ -221,6 +271,7 @@ export function useSimulation(
           packet: hadDrop
             ? {
                 ...entry.packet,
+                timeOffsetMs: entry.packet.timeOffsetMs + retxDelay,
                 info: `[RETRANSMIT] ${entry.packet.info}`,
               }
             : entry.packet,
@@ -229,7 +280,15 @@ export function useSimulation(
     }
 
     return result;
-  }, [flatPackets, currentGlobalPacketIndex, droppedPacketIndices, dropPhase]);
+  }, [
+    flatPackets,
+    currentGlobalPacketIndex,
+    droppedPacketIndices,
+    silentDropIndices,
+    dropPhase,
+    networkConditions.lossPct,
+    networkConditions.latencyMs,
+  ]);
 
   const getPacketPan = useCallback(
     (fromNodeId: string): number => {
@@ -250,26 +309,53 @@ export function useSimulation(
 
       const activeMode = modeOverride ?? faultMode;
       const pan = getPacketPan(target.packet.from);
+      const probabilisticDrop =
+        activeMode !== 'drop' &&
+        networkConditions.lossPct > 0 &&
+        Math.random() * 100 < networkConditions.lossPct;
 
-      if (activeMode === 'drop') {
+      if (activeMode === 'drop' || probabilisticDrop) {
+        const reliable = activeMode === 'drop' || isReliablePacket(target.packet);
         setDropPhase('dropped');
-        setDroppedPacketIndices((prev) =>
-          prev.includes(globalIdx) ? prev : [...prev, globalIdx]
-        );
         telemetrySynth.playTone('ERROR', 0.065, 0);
 
-        const retryDelay = Math.round(1150 / speed);
-        retransmitTimerRef.current = window.setTimeout(() => {
-          setDropPhase('retransmitting');
-          telemetrySynth.playTone(target.packet.protocol, 0.065, pan);
-          retransmitTimerRef.current = null;
-        }, retryDelay);
+        if (reliable) {
+          setDroppedPacketIndices((prev) =>
+            prev.includes(globalIdx) ? prev : [...prev, globalIdx]
+          );
+          const retryDelay = Math.round(
+            (1150 + networkConditions.latencyMs * 0.9) / speed
+          );
+          retransmitTimerRef.current = window.setTimeout(() => {
+            setDropPhase('retransmitting');
+            telemetrySynth.playTone(target.packet.protocol, 0.065, pan);
+            retransmitTimerRef.current = null;
+          }, retryDelay);
+        } else {
+          // Unreliable transport (UDP/ICMP/ARP): silent drop without retransmission
+          setSilentDropIndices((prev) =>
+            prev.includes(globalIdx) ? prev : [...prev, globalIdx]
+          );
+          const clearDelay = Math.round((850 + networkConditions.latencyMs * 0.5) / speed);
+          retransmitTimerRef.current = window.setTimeout(() => {
+            setDropPhase('idle');
+            retransmitTimerRef.current = null;
+          }, clearDelay);
+        }
       } else {
         setDropPhase('idle');
         telemetrySynth.playTone(target.packet.protocol, 0.065, pan);
       }
     },
-    [clearRetransmitTimer, flatPackets, faultMode, speed, getPacketPan]
+    [
+      clearRetransmitTimer,
+      flatPackets,
+      faultMode,
+      networkConditions.lossPct,
+      networkConditions.latencyMs,
+      speed,
+      getPacketPan,
+    ]
   );
 
   const getFirstActivePosition = useCallback((proto: ProtocolDefinition) => {
@@ -293,6 +379,7 @@ export function useSimulation(
         setHasStarted(false);
         setDropPhase('idle');
         setDroppedPacketIndices([]);
+        setSilentDropIndices([]);
         const recomputed = applyLabConfig(baseProtocol, nextConfig);
         const firstPos = getFirstActivePosition(recomputed);
         setCurrentStepIndex(firstPos.stepIndex);
@@ -301,6 +388,20 @@ export function useSimulation(
     },
     [labConfig, clearRetransmitTimer, baseProtocol, getFirstActivePosition]
   );
+
+  const updateNetworkConditions = useCallback(
+    (patch: Partial<NetworkConditions>) => {
+      setNetworkConditions((prev) =>
+        clampNetworkConditions({ ...prev, ...patch })
+      );
+    },
+    []
+  );
+
+  const resetNetworkConditions = useCallback(() => {
+    setNetworkConditions(DEFAULT_NETWORK_CONDITIONS);
+    telemetrySynth.playUiClick();
+  }, []);
 
   const selectProtocol = useCallback(
     (protocolId: string) => {
@@ -315,6 +416,7 @@ export function useSimulation(
       setHasStarted(false);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
+      setSilentDropIndices([]);
     },
     [clearRetransmitTimer, labConfig, getFirstActivePosition]
   );
@@ -332,6 +434,7 @@ export function useSimulation(
       setHasStarted(clampedStep > 0);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
+      setSilentDropIndices([]);
       const firstPkt = recomputed.steps[clampedStep]?.packets[0];
       if (firstPkt) {
         telemetrySynth.playTone(firstPkt.protocol);
@@ -399,6 +502,7 @@ export function useSimulation(
     setCurrentPacketIndex(firstPos.packetIndex);
     setDropPhase('idle');
     setDroppedPacketIndices([]);
+    setSilentDropIndices([]);
     telemetrySynth.playUiClick();
   }, [clearRetransmitTimer, getFirstActivePosition, protocol]);
 
@@ -445,6 +549,7 @@ export function useSimulation(
       setCurrentPacketIndex(firstPos.packetIndex);
       setDropPhase('idle');
       setDroppedPacketIndices([]);
+      setSilentDropIndices([]);
       setHasStarted(true);
       setIsPlaying(true);
       return;
@@ -485,7 +590,10 @@ export function useSimulation(
     if (dropPhase === 'dropped') return;
 
     const latencyMultiplier = faultMode === 'latency' ? 2.15 : 1;
-    const intervalMs = Math.round((BASE_INTERVAL_MS * latencyMultiplier) / speed);
+    const conditionDelayMs = activeHopDelayMs * 2.4;
+    const intervalMs = Math.round(
+      ((BASE_INTERVAL_MS + conditionDelayMs) * latencyMultiplier) / speed
+    );
 
     const timer = window.setTimeout(() => {
       const nextGlobal = currentGlobalPacketIndex + 1;
@@ -506,6 +614,7 @@ export function useSimulation(
     isPlaying,
     speed,
     faultMode,
+    activeHopDelayMs,
     dropPhase,
     currentGlobalPacketIndex,
     totalPackets,
@@ -528,6 +637,8 @@ export function useSimulation(
     dropPhase,
     audioEnabled,
     labConfig,
+    networkConditions,
+    activeHopDelayMs,
     packetLog,
     totalSteps: protocol.steps.length,
     totalPackets,
@@ -535,6 +646,8 @@ export function useSimulation(
     selectProtocol,
     selectProtocolAndStep,
     updateLabConfig,
+    updateNetworkConditions,
+    resetNetworkConditions,
     play,
     pause,
     togglePlay,

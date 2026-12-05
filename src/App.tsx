@@ -14,6 +14,7 @@ import {
   LabTogglesStrip,
   RequestComposerBar,
 } from './components/LabControlBar';
+import { NetworkConditionsPopover } from './components/NetworkConditionsPopover';
 import { PacketFlowPanel } from './components/PacketFlowPanel';
 import { StepInspector } from './components/StepInspector';
 import { PacketXRayModal } from './components/PacketXRayModal';
@@ -96,6 +97,7 @@ export default function App() {
       protocolId: initialUrlState.protocolId,
       faultMode: initialUrlState.faultMode,
       labConfig: initialUrlState.labConfig,
+      networkConditions: initialUrlState.networkConditions,
     },
     viewMode === 'debug' ? activeChallenge.protocol : null
   );
@@ -160,8 +162,15 @@ export default function App() {
       viewMode,
       faultMode: sim.faultMode,
       labConfig: sim.labConfig,
+      networkConditions: sim.networkConditions,
     });
-  }, [sim.selectedProtocolId, viewMode, sim.faultMode, sim.labConfig]);
+  }, [
+    sim.selectedProtocolId,
+    viewMode,
+    sim.faultMode,
+    sim.labConfig,
+    sim.networkConditions,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -416,14 +425,21 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Lab Controls Strip (DNS Cache & TLS 0-RTT) + Legend */}
+              {/* Lab Controls Strip (DNS Cache, TLS 0-RTT & Network Conditions) + Legend */}
               <div className="flex items-center gap-2">
                 {viewMode !== 'race' && viewMode !== 'debug' && (
-                  <LabTogglesStrip
-                    protocolId={sim.protocol.id}
-                    labConfig={sim.labConfig}
-                    onUpdateLabConfig={sim.updateLabConfig}
-                  />
+                  <>
+                    <LabTogglesStrip
+                      protocolId={sim.protocol.id}
+                      labConfig={sim.labConfig}
+                      onUpdateLabConfig={sim.updateLabConfig}
+                    />
+                    <NetworkConditionsPopover
+                      conditions={sim.networkConditions}
+                      onUpdate={sim.updateNetworkConditions}
+                      onReset={sim.resetNetworkConditions}
+                    />
+                  </>
                 )}
 
                 <div className="hidden 2xl:flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-[var(--bg-panel)]/85 border border-[var(--border-subtle)] text-[10px] font-mono text-slate-400">
@@ -470,6 +486,7 @@ export default function App() {
                 speed={sim.speed}
                 faultMode={sim.faultMode}
                 dropPhase={sim.dropPhase}
+                extraDelayMs={sim.activeHopDelayMs}
                 onInspectActivePacket={handleInspectActivePacket}
               />
             ) : viewMode === 'sequence' ? (

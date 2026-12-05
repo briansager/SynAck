@@ -29,6 +29,7 @@ interface NetworkTopologyProps {
   speed: PlaybackSpeed;
   faultMode: FaultMode;
   dropPhase: DropPhase;
+  extraDelayMs?: number;
   onInspectActivePacket: () => void;
 }
 
@@ -179,6 +180,7 @@ export function NetworkTopology({
   speed,
   faultMode,
   dropPhase,
+  extraDelayMs = 0,
   onInspectActivePacket,
 }: NetworkTopologyProps) {
   const { t } = useI18n();
@@ -474,9 +476,10 @@ export function NetworkTopology({
 
   const pillWidth = Math.max(108, displayLabel.length * 7.6 + 32);
   const latencyMultiplier = faultMode === 'latency' ? 2.25 : 1;
+  const conditionMultiplier = 1 + Math.min(1.8, extraDelayMs / 220);
   const animDuration = isDropped
-    ? Math.max(0.45, 0.72 / speed)
-    : Math.max(0.55, (1.25 * latencyMultiplier) / speed);
+    ? Math.max(0.45, (0.72 * conditionMultiplier) / speed)
+    : Math.max(0.55, (1.25 * latencyMultiplier * conditionMultiplier) / speed);
 
   const activeKeyframes = isDropped ? travelData?.half : travelData?.full;
   const showActivePacket =

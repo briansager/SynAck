@@ -6,6 +6,11 @@ import {
   type HttpStatusCode,
   type LabConfig,
 } from './applyLabConfig';
+import {
+  clampNetworkConditions,
+  DEFAULT_NETWORK_CONDITIONS,
+  type NetworkConditions,
+} from './networkConditions';
 
 export type StageViewMode = 'network' | 'sequence' | 'race' | 'debug';
 
@@ -14,6 +19,7 @@ export interface UrlSyncState {
   viewMode: StageViewMode;
   faultMode: FaultMode;
   labConfig: LabConfig;
+  networkConditions: NetworkConditions;
 }
 
 const VALID_VIEWS = new Set<StageViewMode>(['network', 'sequence', 'race', 'debug']);
@@ -26,6 +32,7 @@ export function parseUrlHashState(): UrlSyncState {
     viewMode: 'network',
     faultMode: 'none',
     labConfig: { ...DEFAULT_LAB_CONFIG },
+    networkConditions: { ...DEFAULT_NETWORK_CONDITIONS },
   };
 
   if (typeof window === 'undefined') return defaults;
@@ -79,6 +86,17 @@ export function parseUrlHashState(): UrlSyncState {
     }
   }
 
+  const rttRaw = params.get('rtt');
+  const jitterRaw = params.get('jitter');
+  const lossRaw = params.get('loss');
+  if (rttRaw !== null || jitterRaw !== null || lossRaw !== null) {
+    defaults.networkConditions = clampNetworkConditions({
+      latencyMs: rttRaw !== null ? Number(rttRaw) : 0,
+      jitterMs: jitterRaw !== null ? Number(jitterRaw) : 0,
+      lossPct: lossRaw !== null ? Number(lossRaw) : 0,
+    });
+  }
+
   return defaults;
 }
 
@@ -101,6 +119,15 @@ export function serializeUrlHashState(state: UrlSyncState): string {
   }
   if (state.labConfig.statusCode !== 200) {
     params.set('st', String(state.labConfig.statusCode));
+  }
+  if (state.networkConditions.latencyMs > 0) {
+    params.set('rtt', String(state.networkConditions.latencyMs));
+  }
+  if (state.networkConditions.jitterMs > 0) {
+    params.set('jitter', String(state.networkConditions.jitterMs));
+  }
+  if (state.networkConditions.lossPct > 0) {
+    params.set('loss', String(state.networkConditions.lossPct));
   }
 
   return `#${params.toString()}`;
